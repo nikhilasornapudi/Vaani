@@ -1,0 +1,8 @@
+.env
+recordings/
+artifacts/
+*.wav
+*.m4a
+*.mp3
+__pycache__/
+.venv/
