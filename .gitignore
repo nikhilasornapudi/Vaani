@@ -6,4 +6,4 @@ artifacts/
 *.mp3
 __pycache__/
 .venv/
-app/static/vendor/
+.vercel/
