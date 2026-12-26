@@ -13,8 +13,8 @@ Built for the Sarvam Year-End Hackathon.
 1. Your browser finds hand and upper-body points in the webcam picture. Video
    never leaves your device.
 2. A sign model running in the browser reads ISL words from the last three
-   seconds of movement. A held thumbs up, thumbs down or open palm also counts
-   as yes, no or stop. Those are everyday gestures, not ISL signs.
+   seconds of movement. A held thumbs up or thumbs down also counts
+   as yes or no. Those are everyday gestures, not ISL signs.
 3. Each word appears on screen. Tap a wrong one to remove it. Lower your hands
    and Vaani speaks.
 4. If you signed several words, Sarvam 105B turns them into one sentence.

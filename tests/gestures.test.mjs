@@ -19,10 +19,10 @@ const down = up.map(([x, y, z]) => [x, 1.4 - y, z]);
 const palm = hand({ thumb: [0.36, 0.62, 0], curled: false });
 const pose = Array(9).fill([0.5, 0.5, 0]).map((p, i) => (i === 3 ? [0.8, 0.5, 0] : p));
 
-test("reads thumbs and an open palm", () => {
+test("reads thumbs, but leaves an open palm to the ISL model", () => {
   assert.equal(handShape(up), "yes");
   assert.equal(handShape(down), "no");
-  assert.equal(handShape(palm), "stop");
+  assert.equal(handShape(palm), null);
 });
 
 test("counts once, and only when held still", () => {
