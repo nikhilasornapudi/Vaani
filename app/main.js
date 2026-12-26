@@ -1,178 +1,277 @@
+import { animateHand } from "../capture/draw.js";
+import { Segmenter, handsRaised } from "../capture/segmenter.js";
 import { Tracker, cameraMessage } from "../capture/tracker.js";
 import { predict } from "../classifier/classifier.js";
-import { currentModel } from "../data/store.js";
+import { Gestures } from "../classifier/gestures.js";
+import { WordReader, loadWords } from "../classifier/words.js";
+import { ownModel } from "../data/store.js";
 import { api } from "./api.js";
+import { listen, play, unlock } from "./audio.js";
 
 const $ = (id) => document.getElementById(id);
-const REPLY_LIMIT_MS = 25000;
-let model = null;
-let pending = null; // the phrase waiting for a yes
-let busy = false;
-let bodySeen = true;
+const DONE_MS = 1100; // hands down for this long means the sentence is finished
+const MAX_WORDS = 6;
 
-const say = (text) => { $("status").textContent = text; };
-const readyMessage = () => (model
-  ? "Ready. Sign a phrase."
-  : "Tap a phrase to hear it, or open “Teach signs” so Vaani can learn yours.");
+let words = []; // signs read so far: {id, text, taught, at}
+let mode = "idle"; // idle, watching, speaking, listening
+let handsUpAt = 0;
+let freshHands = true; // no word has been read since the hands were last down
+let microphone = null;
+let level = 0;
 
-function addHistory(who, text) {
-  const item = document.createElement("li");
-  const small = document.createElement("small");
-  small.textContent = who;
-  item.append(small, text);
-  $("history").prepend(item);
+const state = (text) => {
+  $("state").textContent = text;
+  $("state").hidden = !text;
+};
+
+function setMode(next, text) {
+  mode = next;
+  $("stage").classList.toggle("speaking", next === "speaking");
+  $("stage").classList.toggle("listening", next === "listening");
+  $("stage").classList.remove("signing");
+  $("mic").classList.toggle("on", next === "listening");
+  $("mic").disabled = next === "speaking";
+  $("micText").textContent = next === "listening" ? "Listening. Tap to finish" : "Tap to talk back";
+  state(text);
 }
 
-function buttons(target, phrases, action) {
-  $(target).replaceChildren(...phrases.map((phrase) => {
+const live = () => $("stage").classList.contains("live");
+const rest = (text) => {
+  segmenter.reset();
+  setMode(live() ? "watching" : "idle", text ?? (live() ? "Ready. Sign to me." : ""));
+};
+
+// ---- Conversation
+
+function addMessage(side, text, notes, again) {
+  document.querySelector("#log .empty")?.remove();
+  const item = document.createElement("li");
+  item.className = side;
+  const main = document.createElement("b");
+  main.textContent = text;
+  item.append(main);
+  for (const note of notes.filter(Boolean)) {
+    const small = document.createElement("small");
+    small.textContent = note;
+    item.append(small);
+  }
+  if (again) {
     const button = document.createElement("button");
-    button.textContent = target === "board" ? phrase.label : phrase.text;
-    button.onclick = () => action(phrase);
+    button.className = "again";
+    button.textContent = "Say again";
+    button.onclick = again;
+    item.append(button);
+  }
+  $("log").append(item);
+  $("log").scrollTop = $("log").scrollHeight;
+}
+
+async function playAloud(audio) {
+  if (mode === "speaking" || mode === "listening") return;
+  setMode("speaking", "Speaking…");
+  try {
+    await play(audio, (value) => { level = value; });
+    rest();
+  } catch {
+    rest("The sound could not be played.");
+  }
+}
+
+async function speak(path, signed) {
+  if (mode === "speaking" || mode === "listening") return;
+  setMode("speaking", "Finding the words…");
+  try {
+    const result = await api(`/api/speak/${$("language").value}/${path}`);
+    addMessage("sign", result.text, [
+      result.english !== result.text && result.english, signed && `Signed: ${signed}`,
+    ], () => playAloud(result.audio));
+    state("Speaking…");
+    await play(result.audio, (value) => { level = value; });
+    rest();
+  } catch (error) {
+    rest(error.message);
+  }
+}
+
+function speakSigns() {
+  const said = words;
+  words = [];
+  showWords();
+  if (said.length === 1 && said[0].taught) return speak(`phrase/${said[0].id}`, said[0].text);
+  speak(`signs/${said.map((w) => encodeURIComponent(w.id)).join("~")}`, said.map((w) => w.text).join(" · "));
+}
+
+async function talkBack() {
+  if (microphone) return microphone.stop();
+  if (mode === "speaking") return;
+  words = [];
+  showWords();
+  reader?.reset();
+  setMode("listening", "Listening to them…");
+  try {
+    microphone = await listen((value) => {
+      level = value;
+      $("mic").style.setProperty("--level", Math.min(1, value * 6));
+    });
+  } catch {
+    return rest("Allow microphone access so they can talk back.");
+  }
+  const { blob, heard } = await microphone.done;
+  microphone = null;
+  if (!heard) return rest("I didn't hear anything. Try again.");
+  setMode("speaking", "Writing it down…");
+  try {
+    const { text, translation } = await api(`/api/reply/${$("language").value}/${$("read").value}`, {
+      method: "POST", headers: { "Content-Type": blob.type }, body: blob,
+    });
+    if (!text) return rest("I didn't catch that. Try again.");
+    addMessage("speak", translation || text, [translation && text]);
+    rest(live() ? "Your turn. Sign to me." : "");
+  } catch (error) {
+    rest(error.message);
+  }
+}
+
+// ---- Reading signs
+
+function showWords() {
+  $("tray").hidden = !words.length;
+  $("chips").replaceChildren(...words.map((word) => {
+    const button = document.createElement("button");
+    button.textContent = word.text;
+    button.title = "Remove this word";
+    button.onclick = () => {
+      words = words.filter((w) => w !== word);
+      showWords();
+    };
     return button;
   }));
 }
 
-function show(phrase, others = []) {
-  pending = phrase;
-  $("sentence").textContent = phrase ? phrase.text : "";
-  $("confirm").hidden = !phrase;
-  buttons("others", others, (other) => show(other));
+function addWord(id, taught = false) {
+  if (words.at(-1)?.id === id || words.length >= MAX_WORDS || !vocabulary[id]) return;
+  freshHands = false;
+  words.push({ id, text: vocabulary[id], taught, at: performance.now() });
+  showWords();
+  state("Lower your hands and I'll say it.");
 }
 
-async function speak() {
-  if (!pending || busy) return;
-  const phrase = pending;
-  busy = true;
-  $("confirm").hidden = true;
-  say("Preparing speech…");
-  try {
-    const result = await api(`/api/speak/${$("language").value}/${phrase.id}`);
-    $("sentence").textContent = result.text;
-    say("Speaking…");
-    const audio = new Audio(`data:audio/wav;base64,${result.audio}`);
-    await new Promise((resolve, reject) => {
-      audio.onended = resolve;
-      audio.onerror = () => reject(new Error("The audio could not be played."));
-      audio.play().catch(reject);
-    });
-    addHistory(phrase.text, result.text);
-    say("Spoken. Ready for the next phrase.");
-    pending = null;
-  } catch (error) {
-    say(error.message);
-    $("confirm").hidden = false;
-  } finally {
-    busy = false;
-  }
+// A sign the visitor taught beats the built-in model's reading of the same movement.
+function readTaught(frames) {
+  if (!taughtModel || mode !== "watching") return;
+  const { accepted, best } = predict(taughtModel, frames);
+  if (!accepted) return;
+  words = words.filter((w) => w.at < frames[0].t);
+  addWord(best, true);
 }
 
-function cancel() {
-  if (!pending || busy) return;
-  show(null);
-  say("Cancelled. Sign again or tap a phrase.");
+function onFrame(frame, wordInput) {
+  if (mode === "speaking") reader.keep(frame.t, wordInput);
+  if (mode !== "watching") return;
+  const up = handsRaised(frame);
+  if (up) handsUpAt = frame.t;
+  else if (frame.t - handsUpAt > 300) freshHands = true;
+  $("stage").classList.toggle("signing", up);
+  if (!frame.pose) state("Step back so I can see your head and shoulders.");
+  else if (!words.length) state(up ? "Watching…" : "Ready. Sign to me.");
+
+  segmenter.push(frame);
+  const gesture = gestures.push(frame);
+  // The end of a sign can look like a held gesture, so gestures need fresh hands.
+  if (gesture && freshHands) addWord(gesture);
+  reader.push(frame.t, wordInput)
+    .then((answer) => { if (answer && mode === "watching") addWord(answer.word); })
+    .catch((error) => state(`Sign reading stopped: ${error.message}`));
+
+  const last = words.at(-1);
+  if (last && !up && frame.t - handsUpAt > DONE_MS && frame.t - last.at > 500) speakSigns();
 }
 
-function onSign(frames) {
-  if (busy || !model) return;
-  try {
-    const { accepted, top } = predict(model, frames);
-    const [best, ...others] = top.map(({ id, score }) => ({ ...phrases[id], score }));
-    if (!accepted) {
-      say(pending ? "Not sure about that one. Is this still right?" : "Not sure. Please sign that again.");
-    } else if (pending && best.id === "yes") {
-      speak();
-    } else if (pending && best.id === "no") {
-      cancel();
-    } else {
-      show(best, others);
-      say(`Is this right? (${Math.round(best.score * 100)}% sure)`);
+// ---- Wave along the bottom of the stage
+
+function drawWave(ms) {
+  const canvas = $("wave");
+  const context = canvas.getContext("2d");
+  canvas.width = canvas.clientWidth;
+  canvas.height = canvas.clientHeight;
+  if (level > 0.004) {
+    context.fillStyle = mode === "listening" ? "#74e6d1" : "#ffb21a";
+    const bars = Math.floor(canvas.width / 9);
+    for (let i = 0; i < bars; i++) {
+      const middle = Math.sin((Math.PI * i) / bars);
+      const height = 3 + Math.min(1, level * 5) * middle * 54 * (0.45 + 0.55 * Math.abs(Math.sin(i * 1.7 + ms / 130)));
+      context.fillRect(i * 9 + 2, (canvas.height - height) / 2, 4, height);
     }
-  } catch (error) {
-    say(error.message);
   }
+  requestAnimationFrame(drawWave);
 }
 
-let recorder = null;
-async function reply() {
-  if (recorder) return recorder.stop();
-  let stream;
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-  } catch {
-    return say("Allow microphone access to record a reply.");
-  }
-  const chunks = [];
-  recorder = new MediaRecorder(stream, { audioBitsPerSecond: 48000 });
-  const timer = setTimeout(() => recorder?.stop(), REPLY_LIMIT_MS);
-  recorder.ondataavailable = (event) => chunks.push(event.data);
-  recorder.onstop = async () => {
-    clearTimeout(timer);
-    const type = recorder.mimeType;
-    recorder = null;
-    stream.getTracks().forEach((track) => track.stop());
-    $("reply").textContent = "Record a spoken reply";
-    say("Turning speech into text…");
-    try {
-      const { text } = await api(`/api/reply/${$("language").value}`, {
-        method: "POST", headers: { "Content-Type": type }, body: new Blob(chunks, { type }),
-      });
-      addHistory("Spoken reply", text || "(nothing heard)");
-      say("Reply added.");
-    } catch (error) {
-      say(error.message);
-    }
-  };
-  recorder.start();
-  $("reply").textContent = "Stop recording";
-  say("Listening…");
-}
+// ---- Set up
 
-$("say").onclick = speak;
-$("cancel").onclick = cancel;
-$("reply").onclick = reply;
-document.addEventListener("keydown", (event) => {
-  if (event.target.closest("button, select, a")) return;
-  if (event.key === "Enter") speak();
-  if (event.key === "Escape") cancel();
-});
+const segmenter = new Segmenter(readTaught);
+const gestures = new Gestures();
+let reader = null;
+let taughtModel = null;
+let vocabulary = {};
+const stopIdle = animateHand($("idle"));
+requestAnimationFrame(drawWave);
 
 $("start").onclick = async () => {
   $("start").disabled = true;
-  say("Starting the camera…");
-  const tracker = new Tracker({
-    video: $("video"),
-    canvas: $("canvas"),
-    onSign,
-    onState: ({ body, signing }) => {
-      $("camera").classList.toggle("signing", signing);
-      if (body !== bodySeen && !busy && !pending && model) {
-        say(body ? readyMessage() : "Step back so your head and shoulders are in view.");
-      }
-      bodySeen = body;
-    },
-  });
+  $("start").textContent = "Getting ready…";
+  $("note").textContent = "The first start downloads the sign model, so give it a moment.";
+  unlock();
   try {
-    await tracker.start();
-    $("start").hidden = true;
-    say(readyMessage());
+    const tracker = new Tracker({ video: $("video"), canvas: $("hands"), onFrame });
+    const [ask] = await Promise.all([loadWords(), tracker.start()]);
+    reader = new WordReader(ask);
+    stopIdle();
+    $("idle").hidden = $("hero").hidden = true;
+    $("stage").classList.add("live");
+    if (mode === "idle") rest();
   } catch (error) {
     $("start").disabled = false;
-    say(cameraMessage(error));
+    $("start").textContent = "Try again";
+    $("note").textContent = cameraMessage(error);
   }
 };
+$("clear").onclick = () => {
+  words = [];
+  showWords();
+  reader.reset();
+  rest();
+};
+$("mic").onclick = talkBack;
+$("wordlist").onclick = () => $("words").showModal();
+$("search").oninput = () => {
+  const query = $("search").value.trim().toLowerCase();
+  for (const button of $("wordButtons").children) button.hidden = !button.textContent.toLowerCase().includes(query);
+};
 
-const config = await api("/data/phrases.json");
-const phrases = Object.fromEntries(config.phrases.map((p) => [p.id, p]));
-for (const [code, name] of Object.entries(config.languages)) $("language").add(new Option(name, code));
-$("language").value = localStorage.getItem("language") || "hi-IN";
-$("language").onchange = () => localStorage.setItem("language", $("language").value);
-buttons("board", config.phrases, (phrase) => {
-  if (busy) return;
-  show(phrase);
-  speak();
-});
-model = await currentModel();
-$("signconfirm").hidden = !(model?.classes.includes("yes") && model.classes.includes("no"));
-const features = await api("/api/config");
-$("reply").hidden = !features.replies;
-say(features.speech ? readyMessage() : "Speech is not set up on this site yet.");
+const [config, wordTexts, features] = await Promise.all([
+  api("/data/phrases.json"), api("/data/words.json"), api("/api/config"),
+]);
+vocabulary = wordTexts;
+for (const [id, fallback] of [["language", "hi-IN"], ["read", "en-IN"]]) {
+  for (const [code, name] of Object.entries(config.languages)) $(id).add(new Option(name, code));
+  $(id).value = localStorage.getItem(id) || fallback;
+  $(id).onchange = () => localStorage.setItem(id, $(id).value);
+}
+$("quick").replaceChildren(...config.phrases.map((phrase) => {
+  const button = document.createElement("button");
+  button.textContent = phrase.label;
+  button.onclick = () => speak(`phrase/${phrase.id}`);
+  return button;
+}));
+$("wordButtons").replaceChildren(...Object.entries(vocabulary).map(([id, text]) => {
+  const button = document.createElement("button");
+  button.textContent = text;
+  button.onclick = () => {
+    $("words").close();
+    speak(`signs/${encodeURIComponent(id)}`);
+  };
+  return button;
+}));
+$("mic").hidden = !features.replies;
+if (!features.speech) state("Speech is not set up on this site yet.");
+taughtModel = await ownModel();
