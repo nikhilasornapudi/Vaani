@@ -1,2 +1,8 @@
+flask
+httpx
+joblib
+numpy
+pytest
 python-dotenv
 sarvamai
+scikit-learn>=1.10
