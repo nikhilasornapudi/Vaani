@@ -1,0 +1,32 @@
+{
+  "phrases": [
+    {"id": "help", "label": "Help", "text": "I need help."},
+    {"id": "water", "label": "Water", "text": "I need water."},
+    {"id": "food", "label": "Food", "text": "I am hungry. I need food."},
+    {"id": "doctor", "label": "Doctor", "text": "Please call a doctor."},
+    {"id": "pain", "label": "Pain", "text": "I am in pain."},
+    {"id": "toilet", "label": "Toilet", "text": "Where is the toilet?"},
+    {"id": "yes", "label": "Yes", "text": "Yes."},
+    {"id": "no", "label": "No", "text": "No."},
+    {"id": "thank_you", "label": "Thank you", "text": "Thank you."},
+    {"id": "stop", "label": "Stop", "text": "Please stop."},
+    {"id": "home", "label": "Home", "text": "I want to go home."},
+    {"id": "medicine", "label": "Medicine", "text": "I need my medicine."},
+    {"id": "hello", "label": "Hello", "text": "Hello."},
+    {"id": "please", "label": "Please", "text": "Please."},
+    {"id": "sorry", "label": "Sorry", "text": "I am sorry."}
+  ],
+  "languages": {
+    "hi-IN": "Hindi",
+    "te-IN": "Telugu",
+    "ta-IN": "Tamil",
+    "kn-IN": "Kannada",
+    "ml-IN": "Malayalam",
+    "mr-IN": "Marathi",
+    "bn-IN": "Bengali",
+    "gu-IN": "Gujarati",
+    "pa-IN": "Punjabi",
+    "od-IN": "Odia",
+    "en-IN": "English"
+  }
+}
