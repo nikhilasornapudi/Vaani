@@ -21,7 +21,7 @@ function meter(source) {
 }
 
 // Play base64 audio. Resolves when it ends.
-export async function play(base64, onLevel) {
+export async function play(base64, onLevel, onStart = () => {}) {
   await unlock();
   const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
   const source = context.createBufferSource();
@@ -37,6 +37,7 @@ export async function play(base64, onLevel) {
   return new Promise((resolve) => {
     source.onended = () => { playing = false; resolve(); };
     source.start();
+    onStart(source.buffer.duration);
     tick();
   });
 }

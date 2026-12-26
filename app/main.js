@@ -1,4 +1,3 @@
-import { animateHand } from "../capture/draw.js";
 import { Segmenter, handsRaised } from "../capture/segmenter.js";
 import { Tracker, cameraMessage } from "../capture/tracker.js";
 import { predict } from "../classifier/classifier.js";
@@ -7,41 +6,54 @@ import { WordReader, loadWords } from "../classifier/words.js";
 import { ownModel } from "../data/store.js";
 import { api } from "./api.js";
 import { listen, play, unlock } from "./audio.js";
+import { openingAnimation } from "./particles.js";
 
 const $ = (id) => document.getElementById(id);
-const DONE_MS = 1100; // hands down for this long means the sentence is finished
-const MISSED_MS = 2200; // the model may still find the word until about now
+const PAUSE_MS = 650; // a rest this long after a sign means the sentence is finished
 const MAX_WORDS = 6;
 
-let words = []; // signs read so far: {id, text, taught, at}
-let mode = "idle"; // idle, watching, speaking, listening
-let handsUpAt = 0;
-let freshHands = true; // no word has been read since the hands were last down
-let handsRoseAt = 0;
-let hint = ""; // shown while waiting for the next sign
+let words = []; // signs read but not spoken yet: {id, text, taught, at}
+let lines = []; // sentences waiting to be spoken
+let speaking = false;
+let listening = ""; // "", "on", or "writing" while the reply is written down
 let microphone = null;
 let level = 0;
-
-const state = (text) => {
-  $("state").textContent = text;
-  $("state").hidden = !text;
-};
-
-function setMode(next, text) {
-  mode = next;
-  $("stage").classList.toggle("speaking", next === "speaking");
-  $("stage").classList.toggle("listening", next === "listening");
-  $("stage").classList.remove("signing");
-  $("mic").classList.toggle("on", next === "listening");
-  $("mic").disabled = next === "speaking";
-  $("micText").textContent = next === "listening" ? "Listening. Tap to finish" : "Tap to talk back";
-  state(text);
-}
+let notice = { text: "", until: 0 };
+let view = {}; // what the camera last saw
 
 const live = () => $("stage").classList.contains("live");
-const rest = (text) => {
-  segmenter.reset();
-  setMode(live() ? "watching" : "idle", text ?? (live() ? "Ready. Sign to me." : ""));
+
+// ---- What the page says it is doing
+
+function notify(text) {
+  notice = { text, until: performance.now() + 3500 };
+  setTimeout(showState, 3600);
+  showState();
+}
+
+function showState() {
+  let text = "";
+  if (performance.now() < notice.until) text = notice.text;
+  else if (listening) text = listening === "on" ? "Listening to them…" : "Writing it down…";
+  else if (!live()) text = speaking ? "Speaking…" : "";
+  else if (view.pose === false) text = "Step back so I can see your head and shoulders.";
+  else if (words.length) text = "Lower your hands and I'll say it.";
+  else if (view.up) text = "Watching…";
+  else text = speaking ? "Speaking. You can keep signing." : "Ready. Sign to me.";
+  if ($("state").textContent !== text) $("state").textContent = text;
+  $("state").hidden = !text;
+  const { classList } = $("stage");
+  classList.toggle("speaking", speaking);
+  classList.toggle("listening", Boolean(listening));
+  classList.toggle("signing", Boolean(view.up) && !speaking && !listening);
+  $("mic").classList.toggle("on", listening === "on");
+  $("mic").disabled = speaking || listening === "writing";
+  $("micText").textContent = listening === "on" ? "Listening. Tap to finish" : "Tap to talk back";
+}
+
+const setLevel = (value) => {
+  level = value;
+  document.body.style.setProperty("--level", Math.min(1, value * 5).toFixed(3));
 };
 
 // ---- Conversation
@@ -69,69 +81,97 @@ function addMessage(side, text, notes, again) {
   $("log").scrollTop = $("log").scrollHeight;
 }
 
-async function playAloud(audio) {
-  if (mode === "speaking" || mode === "listening") return;
-  setMode("speaking", "Speaking…");
-  try {
-    await play(audio, (value) => { level = value; });
-    rest();
-  } catch {
-    rest("The sound could not be played.");
+// Speech is fetched once, and as early as possible, so it is ready when it is needed.
+const fetched = new Map();
+function fetchSpeech(path) {
+  const url = `/api/speak/${$("language").value}/${path}`;
+  if (!fetched.has(url)) {
+    const speech = api(url);
+    speech.catch(() => fetched.delete(url));
+    fetched.set(url, speech);
   }
+  return fetched.get(url);
 }
 
-async function speak(path, signed) {
-  if (mode === "speaking" || mode === "listening") return;
-  setMode("speaking", "Finding the words…");
-  try {
-    const result = await api(`/api/speak/${$("language").value}/${path}`);
-    addMessage("sign", result.text, [
-      result.english !== result.text && result.english, signed && `Signed: ${signed}`,
-    ], () => playAloud(result.audio));
-    state("Speaking…");
-    await play(result.audio, (value) => { level = value; });
-    rest();
-  } catch (error) {
-    rest(error.message);
-  }
+function say(path, signed) {
+  lines.push({ speech: fetchSpeech(path), signed });
+  speakLines();
 }
 
-function speakSigns() {
-  const said = words;
+// The words light up in time with the voice, and stay a moment to be read.
+let captionTimer;
+function caption(text, seconds) {
+  clearTimeout(captionTimer);
+  captionTimer = setTimeout(() => { $("caption").hidden = true; }, seconds * 1000 + 1400);
+  $("caption").hidden = false;
+  $("caption").replaceChildren(...text.split(/\s+/).flatMap((part, i, all) => {
+    const span = document.createElement("span");
+    span.textContent = part;
+    span.style.animationDelay = `${(i / all.length) * seconds * 0.85}s`;
+    return [span, " "];
+  }));
+}
+
+async function speakLines() {
+  if (speaking || listening) return;
+  speaking = true;
+  showState();
+  while (lines.length) {
+    const { speech, signed, again } = lines.shift();
+    try {
+      const { text, english, audio } = await speech;
+      const repeat = () => {
+        lines.push({ speech, again: true });
+        speakLines();
+      };
+      if (!again) addMessage("sign", text, [english !== text && english, signed && `Signed: ${signed}`], repeat);
+      await play(audio, setLevel, (seconds) => caption(text, seconds));
+    } catch (error) {
+      notify(error.message);
+    }
+  }
+  speaking = false;
+  showState();
+}
+
+const pathFor = (signs) => (signs.length === 1 && signs[0].taught
+  ? `phrase/${signs[0].id}`
+  : `signs/${signs.map((w) => encodeURIComponent(w.id)).join("~")}`);
+
+function saySigns() {
+  const signs = words;
   words = [];
   showWords();
-  if (said.length === 1 && said[0].taught) return speak(`phrase/${said[0].id}`, said[0].text);
-  speak(`signs/${said.map((w) => encodeURIComponent(w.id)).join("~")}`, said.map((w) => w.text).join(" · "));
+  say(pathFor(signs), signs.map((w) => w.text).join(" · "));
 }
 
 async function talkBack() {
   if (microphone) return microphone.stop();
-  if (mode === "speaking") return;
+  if (speaking || listening) return;
   words = [];
   showWords();
   reader?.reset();
-  setMode("listening", "Listening to them…");
+  listening = "on";
+  showState();
   try {
-    microphone = await listen((value) => {
-      level = value;
-      $("mic").style.setProperty("--level", Math.min(1, value * 6));
-    });
-  } catch {
-    return rest("Allow microphone access so they can talk back.");
-  }
-  const { blob, heard } = await microphone.done;
-  microphone = null;
-  if (!heard) return rest("I didn't hear anything. Try again.");
-  setMode("speaking", "Writing it down…");
-  try {
+    microphone = await listen(setLevel);
+    const { blob, heard } = await microphone.done;
+    microphone = null;
+    if (!heard) return notify("I didn't hear anything. Try again.");
+    listening = "writing";
+    showState();
     const { text, translation } = await api(`/api/reply/${$("language").value}/${$("read").value}`, {
       method: "POST", headers: { "Content-Type": blob.type }, body: blob,
     });
-    if (!text) return rest("I didn't catch that. Try again.");
+    if (!text) return notify("I didn't catch that. Try again.");
     addMessage("speak", translation || text, [translation && text]);
-    rest(live() ? "Your turn. Sign to me." : "");
   } catch (error) {
-    rest(error.message);
+    notify(error.name === "NotAllowedError" ? "Allow microphone access so they can talk back." : error.message);
+  } finally {
+    microphone = null;
+    listening = "";
+    showState();
+    speakLines();
   }
 }
 
@@ -139,8 +179,11 @@ async function talkBack() {
 
 function showWords() {
   $("tray").hidden = !words.length;
+  const shown = new Map([...$("chips").children].map((button) => [button.word, button]));
   $("chips").replaceChildren(...words.map((word) => {
+    if (shown.has(word)) return shown.get(word); // so it does not animate again
     const button = document.createElement("button");
+    button.word = word;
     button.textContent = word.text;
     button.title = "Remove this word";
     button.onclick = () => {
@@ -151,71 +194,78 @@ function showWords() {
   }));
 }
 
-function addWord(id, taught = false) {
-  if (words.at(-1)?.id === id || words.length >= MAX_WORDS || !vocabulary[id]) return;
-  freshHands = false;
-  handsRoseAt = 0;
+function addWord(id, { taught = false, replaces = false } = {}) {
+  if (listening || !vocabulary[id]) return;
+  if (replaces) words.pop();
+  if (words.at(-1)?.id === id || words.length >= MAX_WORDS) return;
   words.push({ id, text: vocabulary[id], taught, at: performance.now() });
+  if (words.length === 1) fetchSpeech(pathFor(words));
+  tracker.painter.burst();
   showWords();
-  state("Lower your hands and I'll say it.");
+  showState();
 }
 
 // A sign the visitor taught beats the built-in model's reading of the same movement.
 function readTaught(frames) {
-  if (!taughtModel || mode !== "watching") return;
+  if (!taughtModel || listening) return;
   const { accepted, best } = predict(taughtModel, frames);
   if (!accepted) return;
   words = words.filter((w) => w.at < frames[0].t);
-  addWord(best, true);
+  addWord(best, { taught: true });
 }
 
 function onFrame(frame, wordInput) {
-  if (mode === "speaking") reader.keep(frame.t, wordInput);
-  if (mode !== "watching") return;
+  if (listening || !reader) return;
   const up = handsRaised(frame);
-  if (up) {
-    if (frame.t - handsUpAt > MISSED_MS) handsRoseAt = frame.t;
-    handsUpAt = frame.t;
-    hint = "";
-  }
-  else if (frame.t - handsUpAt > 300) freshHands = true;
-  $("stage").classList.toggle("signing", up);
-  if (!frame.pose) state("Step back so I can see your head and shoulders.");
-  else if (!words.length) state(up ? "Watching…" : hint || "Ready. Sign to me.");
-
+  const last = words.at(-1);
   segmenter.push(frame);
   const gesture = gestures.push(frame);
-  // The end of a sign can look like a held gesture, so gestures need fresh hands.
-  if (gesture && freshHands) addWord(gesture);
-  reader.push(frame.t, wordInput)
-    .then((answer) => { if (answer && mode === "watching") addWord(answer.word); })
-    .catch((error) => state(`Sign reading stopped: ${error.message}`));
-
-  if (handsRoseAt && !up && frame.t - handsUpAt > MISSED_MS) {
-    if (!words.length && handsUpAt - handsRoseAt > 800) hint = "I missed that sign. Try it again, a little slower.";
-    handsRoseAt = 0;
+  // The end of a sign can look like a thumb, so a thumb counts only if nothing was read yet.
+  if (gesture && !(last && last.at > (reader.start ?? Infinity))) {
+    reader.skip();
+    addWord(gesture);
+    if (words.length === 1) saySigns(); // a yes or no needs no waiting
   }
-  const last = words.at(-1);
-  if (last && !up && frame.t - handsUpAt > DONE_MS && frame.t - last.at > 500) speakSigns();
+  reader.push(frame.t, wordInput, up).catch((error) => notify(`Sign reading stopped: ${error.message}`));
+
+  if (view.up !== up || view.pose !== Boolean(frame.pose)) {
+    Object.assign(view, { up, pose: Boolean(frame.pose) });
+    showState();
+  }
+  if (!reader.resting) restedAt = null;
+  else restedAt ??= frame.t;
+  if (!words.length || restedAt === null) return;
+  const rested = frame.t - Math.max(restedAt, words.at(-1).at);
+  if (rested > 150) fetchSpeech(pathFor(words));
+  if (rested > PAUSE_MS) saySigns();
 }
 
-// ---- Wave along the bottom of the stage
+// ---- Ribbons of sound along the bottom of the stage
 
-function drawWave(ms) {
+let height = 0;
+function drawWave(now) {
+  requestAnimationFrame(drawWave);
   const canvas = $("wave");
   const context = canvas.getContext("2d");
-  canvas.width = canvas.clientWidth;
-  canvas.height = canvas.clientHeight;
-  if (level > 0.004) {
-    context.fillStyle = mode === "listening" ? "#74e6d1" : "#ffb21a";
-    const bars = Math.floor(canvas.width / 9);
-    for (let i = 0; i < bars; i++) {
-      const middle = Math.sin((Math.PI * i) / bars);
-      const height = 3 + Math.min(1, level * 5) * middle * 54 * (0.45 + 0.55 * Math.abs(Math.sin(i * 1.7 + ms / 130)));
-      context.fillRect(i * 9 + 2, (canvas.height - height) / 2, 4, height);
+  height += (Math.min(1, level * 5) - height) * 0.18;
+  if (canvas.width !== canvas.clientWidth) canvas.width = canvas.clientWidth;
+  if (canvas.height !== canvas.clientHeight) canvas.height = canvas.clientHeight;
+  const { width: w, height: h } = canvas;
+  context.clearRect(0, 0, w, h);
+  if (height < 0.01) return;
+  const color = listening ? "116,230,209" : "255,178,26";
+  context.globalCompositeOperation = "lighter";
+  for (let line = 0; line < 5; line++) {
+    context.beginPath();
+    for (let x = 0; x <= w; x += 6) {
+      const middle = Math.sin((Math.PI * x) / w) ** 2;
+      const y = Math.sin(x / (46 + line * 17) + now / (190 + line * 60) + line) * Math.sin(x / 210 - now / 700);
+      context.lineTo(x, h / 2 + y * middle * height * h * 0.46);
     }
+    context.strokeStyle = `rgba(${color},${0.75 - line * 0.13})`;
+    context.lineWidth = 5 - line * 0.8;
+    context.stroke();
   }
-  requestAnimationFrame(drawWave);
 }
 
 // ---- Set up
@@ -223,9 +273,11 @@ function drawWave(ms) {
 const segmenter = new Segmenter(readTaught);
 const gestures = new Gestures();
 let reader = null;
+let tracker = null;
+let restedAt = null; // when the hands came to rest
 let taughtModel = null;
 let vocabulary = {};
-const stopIdle = animateHand($("idle"));
+const stopIdle = openingAnimation($("idle"));
 requestAnimationFrame(drawWave);
 
 $("start").onclick = async () => {
@@ -234,13 +286,18 @@ $("start").onclick = async () => {
   $("note").textContent = "The first start downloads the sign model, so give it a moment.";
   unlock();
   try {
-    const tracker = new Tracker({ video: $("video"), canvas: $("hands"), onFrame });
+    tracker = new Tracker({
+      video: $("video"), canvas: $("hands"), onFrame, onError: (error) => notify(`Hand tracking stopped: ${error.message}`),
+    });
     const [ask] = await Promise.all([loadWords(), tracker.start()]);
-    reader = new WordReader(ask);
-    stopIdle();
-    $("idle").hidden = $("hero").hidden = true;
+    reader = new WordReader(ask, {
+      onWord: (word, replaces) => addWord(word, { replaces }),
+      onMiss: () => { if (!words.length && !speaking) notify("I missed that sign. Try it again, a little slower."); },
+    });
     $("stage").classList.add("live");
-    if (mode === "idle") rest();
+    $("hero").inert = true;
+    setTimeout(stopIdle, 900); // after it has faded out
+    showState();
   } catch (error) {
     $("start").disabled = false;
     $("start").textContent = "Try again";
@@ -251,7 +308,7 @@ $("clear").onclick = () => {
   words = [];
   showWords();
   reader.reset();
-  rest();
+  showState();
 };
 $("mic").onclick = talkBack;
 $("wordlist").onclick = () => $("words").showModal();
@@ -273,7 +330,7 @@ for (const [id, fallback] of [["language", "hi-IN"], ["read", "en-IN"]]) {
 $("quick").replaceChildren(...config.phrases.map((phrase) => {
   const button = document.createElement("button");
   button.textContent = phrase.label;
-  button.onclick = () => speak(`phrase/${phrase.id}`);
+  button.onclick = () => say(`phrase/${phrase.id}`);
   return button;
 }));
 $("wordButtons").replaceChildren(...Object.entries(vocabulary).filter(([id]) => model.classes.includes(id)).map(([id, text]) => {
@@ -281,7 +338,7 @@ $("wordButtons").replaceChildren(...Object.entries(vocabulary).filter(([id]) => 
   button.textContent = text;
   button.onclick = () => {
     $("words").close();
-    speak(`signs/${encodeURIComponent(id)}`);
+    say(`signs/${encodeURIComponent(id)}`);
   };
   const how = document.createElement("a");
   how.textContent = "how";
@@ -294,5 +351,5 @@ $("wordButtons").replaceChildren(...Object.entries(vocabulary).filter(([id]) => 
   return item;
 }));
 $("mic").hidden = !features.replies;
-if (!features.speech) state("Speech is not set up on this site yet.");
+if (!features.speech) notify("Speech is not set up on this site yet.");
 taughtModel = await ownModel();
