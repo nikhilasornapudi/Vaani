@@ -9,21 +9,23 @@ Built for the Sarvam Year-End Hackathon.
 
 ## How it works
 
-1. The browser finds hand and upper-body points in the webcam picture. Video
-   never leaves the browser.
+1. Your browser finds hand and upper-body points in the webcam picture. Video
+   never leaves your device.
 2. A sign runs from hands going up to hands coming down.
-3. A classifier trained on your own recordings picks one of 15 phrases. If it
-   is unsure, it asks you to sign again.
+3. A classifier in the browser picks one of 15 phrases. If it is unsure, it
+   asks you to sign again.
 4. You confirm with a button, the Enter key, or by signing "yes".
 5. Sarvam translates the phrase, and Sarvam's latest TTS model speaks it.
 6. For replies, Sarvam's speech-to-text turns the spoken answer into text.
+
+You can also tap a phrase to speak it without a camera.
 
 Speech languages: Hindi, Telugu, Tamil, Kannada, Malayalam, Marathi, Bengali,
 Gujarati, Punjabi, Odia and English.
 
 ## Install
 
-You need Python 3.12 or newer, Git, a webcam and a Sarvam API key.
+You need Python 3.10 or newer, Git, a webcam and a Sarvam API key.
 
 1. Clone the repo and open its folder:
 
@@ -32,23 +34,17 @@ You need Python 3.12 or newer, Git, a webcam and a Sarvam API key.
    cd Vaani
    ```
 
-2. Create and activate a virtual environment:
+2. Create and activate a virtual environment, then install the dependencies:
 
    ```bash
    python3 -m venv .venv
    source .venv/bin/activate
+   pip install -r requirements.txt
    ```
 
    On Windows, activate it with `.venv\Scripts\activate`.
 
-3. Install the dependencies and the tracking files (about 45 MB):
-
-   ```bash
-   pip install -r requirements.txt
-   python -m capture.setup_assets
-   ```
-
-4. Create your settings file, then fill in `SARVAM_API_KEY`, `TTS_MODEL` and
+3. Create your settings file, then fill in `SARVAM_API_KEY`, `TTS_MODEL` and
    `TTS_SPEAKER`:
 
    ```bash
@@ -57,47 +53,66 @@ You need Python 3.12 or newer, Git, a webcam and a Sarvam API key.
 
    Keep these values in `.env` only. Git ignores it.
 
-## Use
+4. Start Vaani and open <http://localhost:5050>:
 
-Start the app and open <http://localhost:5050>:
+   ```bash
+   python -m app.server
+   ```
 
-```bash
-python -m app.server
-```
+## Put it online with Vercel
 
-1. **Record.** Open "Record signs", type a signer name and record about 20
-   samples of each phrase, plus "Other movement". Check the signs first; see
-   [phrases.md](phrases.md).
-2. **Train.** Press "Train Vaani". It needs at least 5 samples of a phrase to
-   include it.
-3. **Sign.** Go back to the main page and sign a phrase.
+1. On Vercel, choose **Add New > Project** and import this repo. Leave the build
+   settings alone; `vercel.json` has them.
+2. Add `SARVAM_API_KEY`, `TTS_MODEL` and `TTS_SPEAKER` as environment variables.
+3. Deploy. Each push to `main` then updates the site.
 
-To add a score to [results.md](results.md), run
-`python -m classifier.train --log`.
+The API key stays on the server. Visitors can only speak the fixed phrases, and
+each result is cached. Spoken replies are limited per visitor, but only roughly,
+so watch your Sarvam usage while the site is public. To turn replies off, set
+`REPLIES` to `off` and redeploy.
 
-To prepare speech before a demo, run `python -m voice.prepare hi-IN te-IN`. It
-prints each translation so that a fluent speaker can check it.
+## Teach it signs
 
-To combine recordings from several people, copy everyone's `recordings/` folders
-together on one computer and train there. Each person needs a different signer
-name. With two or more signers, the score is for people the model has not seen.
+Check the signs first; see [phrases.md](phrases.md).
+
+1. Open **Teach signs** and type a signer name.
+2. Record about 20 samples of each phrase, plus "Other movement". A phrase needs
+   at least 5 samples to be used.
+3. Press **Train Vaani**, then go back and sign.
+
+Samples and training stay in your browser. To teach the public site for
+everyone:
+
+1. Each person records on the site and presses **Download samples**.
+2. One person adds all the files with **Add samples from files** and trains.
+3. They press **Download trained model** and commit the file as
+   `classifier/model.json`.
+
+With two or more signers, the score is for people the model has not seen. Keep
+a record of scores in [results.md](results.md). Get each signer's agreement
+before sharing their samples.
 
 ## Layout
 
 | Path | Contents |
 | --- | --- |
-| `capture/` | Tracking files and the numbers taken from each sign |
-| `data/` | Phrase list and saved samples |
+| `capture/` | Hand and body tracking, and the numbers taken from each sign |
+| `data/` | Phrase list and sample storage |
 | `classifier/` | Training and prediction |
 | `voice/` | Sarvam translation, speech and transcription |
-| `app/` | Web app |
+| `app/` | Pages and server |
+| `api/` | Entry point for Vercel |
 | `tests/` | Automated tests |
+
+`capture/vendor/` holds [MediaPipe](https://github.com/google-ai-edge/mediapipe)
+files from Google, under the Apache 2.0 license included there.
 
 ## Tests
 
 ```bash
+pip install pytest
 python -m pytest
-node --test tests/segmenter.test.mjs
+node --test tests/*.test.mjs
 ```
 
 ## Limits
