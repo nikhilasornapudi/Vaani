@@ -49,8 +49,9 @@ export function drawHands(canvas, hands, now) {
 }
 
 // How far each finger is curled, thumb first: 0 is straight, 1 is closed.
+// An open hand rippling its fingers, so it does not look like a sign to copy.
 const SHAPES = [
-  [0, 0, 0, 0, 0], [1, 0, 0, 1, 1], [0, 0, 1, 1, 0], [1, 0, 1, 1, 1], [0, 1, 1, 1, 1], [0.7, 0.75, 0, 0, 0],
+  [0.5, 0, 0, 0, 0], [0.5, 0, 0, 0.08, 0.2], [0.55, 0.04, 0.05, 0.12, 0.1], [0.7, 0.16, 0.06, 0, 0],
 ];
 const FINGERS = [ // base x, base y, direction, bone lengths
   [-0.2, -0.12, -0.95, [0.2, 0.17, 0.14]], [-0.17, -0.5, -0.16, [0.25, 0.16, 0.13]],
@@ -59,15 +60,15 @@ const FINGERS = [ // base x, base y, direction, bone lengths
 ];
 
 function shapeAt(seconds) {
-  const step = seconds / 1.9;
+  const step = seconds / 0.9;
   const at = Math.floor(step);
-  const mix = Math.min(1, (step - at) * 2.6);
+  const mix = Math.min(1, step - at);
   const ease = mix * mix * (3 - 2 * mix);
   const [from, to] = [SHAPES[at % SHAPES.length], SHAPES[(at + 1) % SHAPES.length]];
   return from.map((v, i) => v + (to[i] - v) * ease);
 }
 
-// A hand that changes shape by itself. Decoration only: these are not ISL signs.
+// A hand that moves by itself. Decoration only.
 export function animateHand(canvas) {
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   let running = true;
@@ -80,11 +81,11 @@ export function animateHand(canvas) {
     const seconds = still ? 0 : ms / 1000;
     const curls = shapeAt(seconds);
     const wide = w > 700; // on a phone the hand sits above the words, not beside them
-    const size = Math.min(w * 0.75, h * (wide ? 0.62 : 0.27)) * ratio;
+    const size = Math.min(w * (wide ? 0.5 : 0.75), h * (wide ? 0.62 : 0.2)) * ratio;
     const sway = Math.sin(seconds * 0.8) * 0.12;
     const place = ([x, y]) => [
       canvas.width * (wide ? 0.74 : 0.5) + (x * Math.cos(sway) - y * Math.sin(sway)) * size,
-      canvas.height * (wide ? 0.82 : 0.36) + (x * Math.sin(sway) + y * Math.cos(sway)) * size,
+      canvas.height * (wide ? 0.82 : 0.27) + (x * Math.sin(sway) + y * Math.cos(sway)) * size,
     ];
     const points = [[0.03, 0]];
     FINGERS.forEach(([x, y, direction, bones], finger) => {

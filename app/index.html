@@ -25,6 +25,11 @@
     <div class="hero" id="hero">
       <h1>Sign it.<br>They hear&nbsp;it.</h1>
       <p>Vaani speaks your Indian Sign Language aloud in 11 languages, and turns their reply into text.</p>
+      <ol class="steps">
+        <li>Raise your hands and sign one word.</li>
+        <li>Wait for the word to appear, then sign the next.</li>
+        <li>Lower your hands. Vaani says it aloud.</li>
+      </ol>
       <button class="go" id="start">Start signing</button>
       <p class="fine" id="note">Your video never leaves this device.</p>
     </div>
@@ -56,7 +61,7 @@
 <dialog id="words" aria-labelledby="wordsTitle">
   <form method="dialog"><h2 id="wordsTitle">Signs it knows</h2><button class="plain">Close</button></form>
   <input id="search" type="search" placeholder="Search signs" aria-label="Search signs">
-  <p class="fine">Tap a word to hear it. Hold a thumbs up for yes, a thumbs down for no, or an open palm for stop.</p>
+  <p class="fine">Tap a word to hear it. Tap "how" to find videos of the sign on YouTube. You can also hold a thumbs up for yes or a thumbs down for no.</p>
   <div id="wordButtons"></div>
 </dialog>
 <script type="module" src="/app/main.js"></script>

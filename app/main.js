@@ -10,12 +10,15 @@ import { listen, play, unlock } from "./audio.js";
 
 const $ = (id) => document.getElementById(id);
 const DONE_MS = 1100; // hands down for this long means the sentence is finished
+const MISSED_MS = 2200; // the model may still find the word until about now
 const MAX_WORDS = 6;
 
 let words = []; // signs read so far: {id, text, taught, at}
 let mode = "idle"; // idle, watching, speaking, listening
 let handsUpAt = 0;
 let freshHands = true; // no word has been read since the hands were last down
+let handsRoseAt = 0;
+let hint = ""; // shown while waiting for the next sign
 let microphone = null;
 let level = 0;
 
@@ -151,6 +154,7 @@ function showWords() {
 function addWord(id, taught = false) {
   if (words.at(-1)?.id === id || words.length >= MAX_WORDS || !vocabulary[id]) return;
   freshHands = false;
+  handsRoseAt = 0;
   words.push({ id, text: vocabulary[id], taught, at: performance.now() });
   showWords();
   state("Lower your hands and I'll say it.");
@@ -169,11 +173,15 @@ function onFrame(frame, wordInput) {
   if (mode === "speaking") reader.keep(frame.t, wordInput);
   if (mode !== "watching") return;
   const up = handsRaised(frame);
-  if (up) handsUpAt = frame.t;
+  if (up) {
+    if (frame.t - handsUpAt > MISSED_MS) handsRoseAt = frame.t;
+    handsUpAt = frame.t;
+    hint = "";
+  }
   else if (frame.t - handsUpAt > 300) freshHands = true;
   $("stage").classList.toggle("signing", up);
   if (!frame.pose) state("Step back so I can see your head and shoulders.");
-  else if (!words.length) state(up ? "Watching…" : "Ready. Sign to me.");
+  else if (!words.length) state(up ? "Watching…" : hint || "Ready. Sign to me.");
 
   segmenter.push(frame);
   const gesture = gestures.push(frame);
@@ -183,6 +191,10 @@ function onFrame(frame, wordInput) {
     .then((answer) => { if (answer && mode === "watching") addWord(answer.word); })
     .catch((error) => state(`Sign reading stopped: ${error.message}`));
 
+  if (handsRoseAt && !up && frame.t - handsUpAt > MISSED_MS) {
+    if (!words.length && handsUpAt - handsRoseAt > 800) hint = "I missed that sign. Try it again, a little slower.";
+    handsRoseAt = 0;
+  }
   const last = words.at(-1);
   if (last && !up && frame.t - handsUpAt > DONE_MS && frame.t - last.at > 500) speakSigns();
 }
@@ -245,11 +257,12 @@ $("mic").onclick = talkBack;
 $("wordlist").onclick = () => $("words").showModal();
 $("search").oninput = () => {
   const query = $("search").value.trim().toLowerCase();
-  for (const button of $("wordButtons").children) button.hidden = !button.textContent.toLowerCase().includes(query);
+  for (const item of $("wordButtons").children) item.hidden = !item.firstChild.textContent.toLowerCase().includes(query);
 };
 
-const [config, wordTexts, features] = await Promise.all([
+const [config, wordTexts, features, model] = await Promise.all([
   api("/data/phrases.json"), api("/data/words.json"), api("/api/config"),
+  api("/classifier/vendor/ishara/isl_meta.json"),
 ]);
 vocabulary = wordTexts;
 for (const [id, fallback] of [["language", "hi-IN"], ["read", "en-IN"]]) {
@@ -263,14 +276,22 @@ $("quick").replaceChildren(...config.phrases.map((phrase) => {
   button.onclick = () => speak(`phrase/${phrase.id}`);
   return button;
 }));
-$("wordButtons").replaceChildren(...Object.entries(vocabulary).map(([id, text]) => {
+$("wordButtons").replaceChildren(...Object.entries(vocabulary).filter(([id]) => model.classes.includes(id)).map(([id, text]) => {
   const button = document.createElement("button");
   button.textContent = text;
   button.onclick = () => {
     $("words").close();
     speak(`signs/${encodeURIComponent(id)}`);
   };
-  return button;
+  const how = document.createElement("a");
+  how.textContent = "how";
+  how.href = `https://www.youtube.com/results?search_query=${encodeURIComponent(`Indian Sign Language ISL sign for ${text}`)}`;
+  how.target = "_blank";
+  how.rel = "noopener";
+  how.setAttribute("aria-label", `How to sign ${text}, on YouTube`);
+  const item = document.createElement("span");
+  item.append(button, how);
+  return item;
 }));
 $("mic").hidden = !features.replies;
 if (!features.speech) state("Speech is not set up on this site yet.");
