@@ -1,81 +1,138 @@
-// Reads ISL words with the model from the Ishara project (vendor/ishara, MIT
-// license). The rules for when an answer counts are theirs too: someone must be
-// signing, the model must be 60% sure, and it must agree with itself three
-// times in a row over the last three seconds.
+// Reads ISL words with the model from the Ishara project (vendor/ishara, MIT license).
+//
+// Each sign is read by itself, from the hands starting to move until they rest,
+// so the sign before it cannot leak in. The model is asked while the sign is
+// still going on, and once more when it ends.
 
-import { framesToInput, nothingToRead } from "./vendor/ishara/isl.js";
+import { nothingToRead } from "./vendor/ishara/isl.js";
 
-const WINDOW_MS = 3000;
-const EVERY_MS = 200;
-const THRESHOLD = 0.6;
-const HOLD = 3;
+const KEEP_MS = 9000;
+const WINDOW_MS = 3000; // the longest stretch read at once while signing
+const FIRST_MS = 700; // the shortest sign worth reading
+const EVERY_MS = 120;
+const SURE = 0.7; // needed twice in a row while signing
+const SURE_AT_END = 0.55; // enough for the whole sign
+const SURE_TO_CHANGE = 0.85; // the whole sign may correct an earlier answer
+const STILL_MS = 800;
+const STILL = 0.12; // shoulder widths the wrists may drift while resting
+const REST_MS = 250;
 const REST = "still"; // the model's word for someone who is not signing
 
-export async function loadWords() {
-  const [ort, meta] = await Promise.all([
-    import("./vendor/ort/ort.wasm.min.mjs"),
-    fetch("/classifier/vendor/ishara/isl_meta.json").then((r) => r.json()),
-  ]);
-  ort.env.wasm.wasmPaths = new URL("./vendor/ort/", import.meta.url).href;
-  ort.env.wasm.numThreads = 1;
-  const session = await ort.InferenceSession.create("/classifier/vendor/ishara/isl_transformer.onnx");
-  return async (frames, aspect) => {
-    const input = new ort.Tensor("float32", framesToInput(frames, aspect), meta.input.map((n) => (n === "batch" ? 1 : n)));
-    const { data } = (await session.run({ features: input })).probs;
-    const best = data.indexOf(Math.max(...data));
-    return { word: meta.classes[best], score: data[best] };
-  };
+// Runs the model in a worker, so reading never holds up the picture.
+export function loadWords() {
+  const worker = new Worker(new URL("./reader.js", import.meta.url), { type: "module" });
+  const waiting = [];
+  return new Promise((ready, failed) => {
+    worker.onerror = () => failed(new Error("The sign model did not load."));
+    worker.onmessage = ({ data }) => {
+      if (data.ready) {
+        ready((frames, aspect) => new Promise((resolve, reject) => {
+          waiting.push({ resolve, reject });
+          worker.postMessage({ frames, aspect });
+        }));
+      } else if (!waiting.length) {
+        failed(new Error(data.error));
+      } else {
+        const { resolve, reject } = waiting.shift();
+        if (data.error) reject(new Error(data.error));
+        else resolve(data);
+      }
+    };
+  });
+}
+
+// How far the wrists moved, in shoulder widths.
+function travel(frames, aspect) {
+  const { pose } = frames.at(-1).frame;
+  const width = Math.hypot((pose[44] - pose[48]) * aspect, pose[45] - pose[49]) || 1;
+  return Math.max(...[60, 64].map((i) => {
+    const xs = frames.map((f) => f.frame.pose[i] * aspect);
+    const ys = frames.map((f) => f.frame.pose[i + 1]);
+    return Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / width;
+  }));
 }
 
 export class WordReader {
-  constructor(ask) {
-    this.ask = ask;
+  // onWord(word, replaces): a word was read. `replaces` means it corrects the last one.
+  // onMiss(): a sign ended and could not be read.
+  constructor(ask, { onWord, onMiss = () => {} }) {
+    Object.assign(this, { ask, onWord, onMiss });
+    this.frames = [];
     this.reset();
   }
 
+  get resting() {
+    return this.start === null && !this.skipping;
+  }
+
+  // Forget the sign in progress.
   reset() {
-    this.frames = [];
-    this.asked = 0;
-    this.last = null; // the word added last, so a held sign is not added twice
-    this.word = null;
-    this.streak = 0;
+    this.start = null;
     this.turn = (this.turn || 0) + 1;
   }
 
-  // Remember a frame without reading it, so nothing is missed while Vaani speaks.
-  keep(t, { frame }) {
-    this.frames.push({ t, frame });
-    while (t - this.frames[0].t > WINDOW_MS) this.frames.shift();
+  // Ignore everything until the hands rest, because the sign was understood another way.
+  skip() {
+    this.reset();
+    this.skipping = true;
   }
 
-  // Take one frame. Returns {word, score} when a word counts, otherwise null.
-  async push(t, { frame, aspect }) {
-    this.keep(t, { frame });
-    if (this.busy || t - this.asked < EVERY_MS || t - this.frames[0].t < WINDOW_MS * 0.9) return null;
+  async read(from, to, aspect) {
+    const frames = this.frames.filter((f) => f.t >= from && f.t <= to).map((f) => f.frame);
+    if (frames.length < 6 || nothingToRead(frames, aspect)) return null;
+    const answer = await this.ask(frames, aspect);
+    return answer.word === REST ? null : answer;
+  }
+
+  // Take one frame. `up` says whether the hands are raised.
+  async push(t, { frame, aspect }, up) {
+    this.frames.push({ t, frame });
+    while (t - this.frames[0].t > KEEP_MS) this.frames.shift();
+    if (up) this.raised = t;
+    else if (t - this.raised > REST_MS) this.held = null;
+    const moving = travel(this.frames.filter((f) => t - f.t <= STILL_MS), aspect) > STILL;
+    if (up && moving) {
+      this.active = t;
+      if (this.skipping) return;
+      if (this.start === null) Object.assign(this, { start: t - 300, from: t - 300, asked: 0, guess: null, said: [] });
+    } else if (t - this.active > REST_MS) {
+      this.skipping = false;
+      if (this.start !== null) await this.finish(t, aspect);
+      return;
+    }
+    if (this.start === null || this.busy || t - this.asked < EVERY_MS || t - this.from < FIRST_MS + 300) return;
+
     this.asked = t;
-    const frames = this.frames.map((f) => f.frame);
-    let answer = null;
-    if (nothingToRead(frames, aspect)) {
-      this.last = null; // after a rest, the same sign may be signed again
-    } else {
-      const { turn } = this;
-      this.busy = true;
-      try {
-        answer = await this.ask(frames, aspect);
-      } finally {
-        this.busy = false;
-      }
-      if (turn !== this.turn) return null; // reset while the model was thinking
+    this.busy = true;
+    const { turn } = this;
+    let answer;
+    try {
+      answer = await this.read(Math.max(this.from, t - WINDOW_MS), t, aspect);
+    } finally {
+      this.busy = false;
     }
-    if (!answer || answer.word === REST || answer.score < THRESHOLD) {
-      this.word = null;
-      this.streak = 0;
-      return null;
+    if (turn !== this.turn) return;
+    const word = answer?.score >= SURE ? answer.word : null;
+    if (word && word === this.guess && word !== (this.said.at(-1) ?? this.held)) {
+      this.said.push(word);
+      this.held = word; // the same sign counts again only once the hands were down
+      this.from = t; // the next sign may follow without the hands resting
+      this.onWord(word, false);
     }
-    this.streak = answer.word === this.word ? this.streak + 1 : 1;
-    this.word = answer.word;
-    if (this.streak !== HOLD || answer.word === this.last) return null;
-    this.last = answer.word;
-    return answer;
+    this.guess = word;
+  }
+
+  async finish(t, aspect) {
+    const { start, said, active, held } = this;
+    this.reset();
+    const { turn } = this;
+    const answer = said.length > 1 ? null : await this.read(start, t, aspect);
+    if (turn !== this.turn && this.start === null) return;
+    const needed = said.length ? SURE_TO_CHANGE : SURE_AT_END;
+    if (answer?.score >= needed && answer.word !== (said[0] ?? held)) {
+      this.onWord(answer.word, said.length > 0);
+    } else if (!said.length && !held && active - start > 1100) {
+      this.onMiss();
+    }
   }
 }

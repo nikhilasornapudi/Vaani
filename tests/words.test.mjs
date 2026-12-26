@@ -14,32 +14,44 @@ function input(t, moving) {
   return { frame, aspect: 1.33 };
 }
 
-async function run(answer, moving = true) {
-  const reader = new WordReader(async () => answer);
-  const words = [];
-  for (let t = 1; t < 6000; t += 50) {
-    const found = await reader.push(t, input(t, moving));
-    if (found) words.push(found.word);
-  }
-  return words;
+// signing(t) says whether the person signs at that moment; answer(t) is what the model says.
+async function run(answer, { signing = (t) => t > 500 && t < 3500, up = signing } = {}) {
+  const heard = [];
+  let now;
+  const reader = new WordReader(async (frames) => answer(now, frames), {
+    onWord: (word, replaces) => heard.push((replaces ? "=" : "") + word),
+    onMiss: () => heard.push("missed"),
+  });
+  for (now = 1; now < 9000; now += 50) await reader.push(now, input(now, signing(now)), up(now));
+  return heard;
 }
+const says = (word, score = 0.9) => () => ({ word, score });
 
 test("a steady answer counts once", async () => {
-  assert.deepEqual(await run({ word: "hello", score: 0.9 }), ["hello"]);
+  assert.deepEqual(await run(says("hello")), ["hello"]);
 });
-test("unsure answers, rest and no movement do not count", async () => {
-  assert.deepEqual(await run({ word: "hello", score: 0.4 }), []);
-  assert.deepEqual(await run({ word: "still", score: 0.9 }), []);
-  assert.deepEqual(await run({ word: "hello", score: 0.9 }, false), []);
+test("unsure answers and rest do not count", async () => {
+  assert.deepEqual(await run(says("hello", 0.4)), ["missed"]);
+  assert.deepEqual(await run(says("still")), ["missed"]);
+  assert.deepEqual(await run(says("hello"), { signing: () => false, up: () => true }), []);
 });
-test("the same sign counts again after a rest", async () => {
-  const reader = new WordReader(async () => ({ word: "hello", score: 0.9 }));
-  const words = [];
-  for (let t = 1; t < 14000; t += 50) {
-    const found = await reader.push(t, input(t, t < 5000 || t > 9000));
-    if (found) words.push(found.word);
-  }
-  assert.deepEqual(words, ["hello", "hello"]);
+test("a new sign never sees the one before it", async () => {
+  const signing = (t) => (t > 500 && t < 2500) || (t > 3500 && t < 5500);
+  let longest = 0;
+  const words = await run((t, frames) => {
+    longest = Math.max(longest, frames.length);
+    return { word: t < 3000 ? "tea" : "water", score: 0.9 };
+  }, { signing });
+  assert.deepEqual(words, ["tea", "water"]);
+  assert.ok(longest * 50 < 2900, `read ${longest * 50} ms at once`);
+});
+test("the whole sign can correct an early answer", async () => {
+  assert.deepEqual(await run((t) => (t < 2500 ? { word: "cook", score: 0.75 } : { word: "thank_you", score: 0.5 + (t > 3600) * 0.45 })), ["cook", "=thank_you"]);
+});
+test("a held sign counts once, and again after the hands were down", async () => {
+  const signing = (t) => (t > 500 && t < 2500) || (t > 4500 && t < 6500);
+  assert.deepEqual(await run(says("tea"), { signing, up: () => true }), ["tea"]);
+  assert.deepEqual(await run(says("tea"), { signing }), ["tea", "tea"]);
 });
 test("every word and phrase can be spoken", () => {
   const words = read("../data/words.json");
