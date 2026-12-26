@@ -7,7 +7,6 @@ project settings on Vercel) and must never be written in code.
 import json
 import logging
 import os
-import threading
 from functools import lru_cache
 from pathlib import Path
 
@@ -20,8 +19,8 @@ log = logging.getLogger(__name__)
 _config = json.loads((ROOT / "data" / "phrases.json").read_text(encoding="utf-8"))
 PHRASES = {p["id"]: p["text"] for p in _config["phrases"]}
 LANGUAGES = _config["languages"]
+WORDS = json.loads((ROOT / "data" / "words.json").read_text(encoding="utf-8"))
 SETTINGS = ("SARVAM_API_KEY", "TTS_MODEL", "TTS_SPEAKER")
-_lock = threading.Lock()
 
 
 class VoiceError(RuntimeError):
@@ -50,28 +49,58 @@ def _call(what, request):
         raise VoiceError(f"{what} failed. Please try again.") from None
 
 
-@lru_cache(maxsize=None)
-def _say(phrase, language):
+def translate(text, source, target):
+    if source == target:
+        return text
+    return _call("Translation", lambda c: c.text.translate(
+        input=text,
+        source_language_code=source,
+        target_language_code=target,
+        model="mayura:v1",
+        mode="modern-colloquial",
+    )).translated_text
+
+
+SENTENCE_RULES = """You turn Indian Sign Language words into one short, natural English sentence.
+The words are in the order they were signed, and ISL grammar differs from English.
+Speak as the signer, in the first person where it fits.
+Add only the small words that grammar needs. Never add facts, names, places, feelings or requests that were not signed.
+If the words do not fit together, reply with just the words separated by commas.
+Reply with the sentence only."""
+
+
+def list_words(signs):
+    text = ", ".join(WORDS[sign] for sign in signs)
+    return text[0].upper() + text[1:] + ("" if text[-1] in "?." else ".")
+
+
+def make_sentence(signs):
+    """Turn sign ids into English. One sign is spoken as it is."""
+    if len(signs) > 1:
+        reply = _call("Making a sentence", lambda c: c.chat.completions(
+            model="sarvam-105b-conversations",
+            messages=[
+                {"role": "system", "content": SENTENCE_RULES},
+                {"role": "user", "content": ", ".join(WORDS[s] for s in signs)},
+            ],
+            temperature=0.2,
+            max_tokens=80,
+        ))
+        sentence = " ".join((reply.choices[0].message.content or "").split()).strip('"')
+        if 0 < len(sentence) <= 250:
+            return sentence
+    return list_words(signs)
+
+
+@lru_cache(maxsize=2000)
+def say(english, language):
+    """Return a sentence in a language, with base64 WAV audio of it."""
     model, speaker = _setting("TTS_MODEL"), _setting("TTS_SPEAKER")
-    text = PHRASES[phrase]
-    if language != "en-IN":
-        text = _call("Translation", lambda c: c.text.translate(
-            input=text,
-            source_language_code="en-IN",
-            target_language_code=language,
-            model="mayura:v1",
-            mode="modern-colloquial",
-        )).translated_text
+    text = translate(english, "en-IN", language)
     audio = _call("Speech", lambda c: c.text_to_speech.convert(
         text=text, language_code=language, model=model, speaker=speaker
     )).audios[0]
-    return {"text": text, "audio": audio}
-
-
-def say(phrase, language):
-    """Return a phrase in a language, with base64 WAV audio of it."""
-    with _lock:
-        return _say(phrase, language)
+    return {"english": english, "text": text, "audio": audio}
 
 
 def transcribe(audio, mime, language):

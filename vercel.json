@@ -7,7 +7,7 @@
   "functions": {
     "api/index.py": {
       "maxDuration": 60,
-      "excludeFiles": "{capture/vendor/**,tests/**}"
+      "excludeFiles": "{capture/vendor/**,classifier/vendor/**,tests/**}"
     }
   },
   "rewrites": [
@@ -17,7 +17,7 @@
   ],
   "headers": [
     {
-      "source": "/capture/vendor/(.*)",
+      "source": "/(capture|classifier)/vendor/(.*)",
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }]
     }
   ]
