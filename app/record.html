@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Record signs · Vaani</title>
-<link rel="stylesheet" href="/static/style.css">
+<title>Teach signs · Vaani</title>
+<link rel="stylesheet" href="/app/style.css">
 </head>
 <body>
 <header>
-  <h1>Record signs</h1>
+  <h1>Teach signs</h1>
   <a href="/">Back to Vaani</a>
   <label>Signer <input id="signer" maxlength="30" size="12" placeholder="e.g. signer1"></label>
 </header>
@@ -20,7 +20,10 @@
       <button class="go" id="start">Start camera</button>
     </div>
     <p>Choose a phrase. Raise your hands, sign it, then lower them. Each sign is
-    saved by itself, so just repeat it. Only hand and body points are saved, not video.</p>
+    saved by itself, so just repeat it. For a quick try, teach two phrases five
+    times each. Aim for 20 of each for good results.</p>
+    <p>Only hand and body points are saved, never video, and they stay in this
+    browser unless you download them.</p>
   </section>
   <section>
     <div id="status" role="status"></div>
@@ -32,8 +35,16 @@
       <button class="go" id="train">Train Vaani</button>
     </div>
     <div id="report"></div>
+    <h2>Work as a team</h2>
+    <div class="row">
+      <button id="export">Download samples</button>
+      <button id="import">Add samples from files</button>
+      <button id="model">Download trained model</button>
+      <button id="clear">Delete everything here</button>
+      <input id="files" type="file" accept=".json" multiple hidden>
+    </div>
   </section>
 </main>
-<script type="module" src="/static/record.js"></script>
+<script type="module" src="/app/record.js"></script>
 </body>
 </html>
