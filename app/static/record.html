@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Record signs · Vaani</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <h1>Record signs</h1>
+  <a href="/">Back to Vaani</a>
+  <label>Signer <input id="signer" maxlength="30" size="12" placeholder="e.g. signer1"></label>
+</header>
+<main>
+  <section>
+    <div class="camera" id="camera">
+      <video id="video" playsinline muted></video>
+      <canvas id="canvas"></canvas>
+      <button class="go" id="start">Start camera</button>
+    </div>
+    <p>Choose a phrase. Raise your hands, sign it, then lower them. Each sign is
+    saved by itself, so just repeat it. Only hand and body points are saved, not video.</p>
+  </section>
+  <section>
+    <div id="status" role="status"></div>
+    <div id="sentence"></div>
+    <div class="phrases" id="phrases"></div>
+    <div class="row">
+      <button id="pause" disabled>Pause</button>
+      <button id="undo">Undo last</button>
+      <button class="go" id="train">Train Vaani</button>
+    </div>
+    <div id="report"></div>
+  </section>
+</main>
+<script type="module" src="/static/record.js"></script>
+</body>
+</html>
