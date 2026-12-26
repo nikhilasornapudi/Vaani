@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vaani</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <h1>Vaani</h1>
+  <a href="/record">Record signs</a>
+  <label>Speak in <select id="language"></select></label>
+</header>
+<main>
+  <section>
+    <div class="camera" id="camera">
+      <video id="video" playsinline muted></video>
+      <canvas id="canvas"></canvas>
+      <button class="go" id="start">Start camera</button>
+    </div>
+    <p>Raise your hands, sign one phrase, then lower them.</p>
+  </section>
+  <section>
+    <div id="status" role="status"></div>
+    <div id="sentence" aria-live="polite"></div>
+    <div id="confirm" hidden>
+      <div class="row">
+        <button class="go" id="say">Speak it (Enter)</button>
+        <button id="cancel">Not this (Esc)</button>
+      </div>
+      <p>Or sign “yes” to speak it and “no” to cancel.</p>
+      <div class="row" id="others"></div>
+    </div>
+    <div class="row"><button id="reply">Record a spoken reply</button></div>
+    <ul id="history"></ul>
+  </section>
+</main>
+<script type="module" src="/static/main.js"></script>
+</body>
+</html>
