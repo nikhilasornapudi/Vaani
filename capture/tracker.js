@@ -7,9 +7,9 @@ const round = (n) => Math.round(n * 1e4) / 1e4;
 
 async function build(vision, Kind, model, options) {
   const { FilesetResolver } = vision;
-  const files = await FilesetResolver.forVisionTasks("/static/vendor/wasm");
+  const files = await FilesetResolver.forVisionTasks("/capture/vendor/wasm");
   const make = (delegate) => Kind.createFromOptions(files, {
-    baseOptions: { modelAssetPath: `/static/vendor/${model}`, delegate },
+    baseOptions: { modelAssetPath: `/capture/vendor/${model}`, delegate },
     runningMode: "VIDEO",
     ...options,
   });
@@ -28,7 +28,7 @@ export class Tracker {
   }
 
   async start() {
-    const vision = await import("/static/vendor/vision_bundle.mjs");
+    const vision = await import("/capture/vendor/vision_bundle.mjs");
     this.hands = await build(vision, vision.HandLandmarker, "hand_landmarker.task", { numHands: 2 });
     this.pose = await build(vision, vision.PoseLandmarker, "pose_landmarker_lite.task", { numPoses: 1 });
     this.video.srcObject = await navigator.mediaDevices.getUserMedia({
@@ -74,20 +74,6 @@ export class Tracker {
       }
     }
   }
-}
-
-export async function api(path, options = {}) {
-  if (options.json) {
-    options = {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(options.json),
-    };
-  }
-  const response = await fetch(path, options);
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.error || "Something went wrong. Check the terminal.");
-  return body;
 }
 
 export function cameraMessage(error) {
