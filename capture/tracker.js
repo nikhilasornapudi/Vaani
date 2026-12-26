@@ -1,23 +1,10 @@
-// Finds hands and upper body in the webcam picture. Video never leaves the page.
+// Follows hands and upper body in the webcam picture. Video never leaves the device.
 
-import { drawHands } from "./draw.js";
+import { HandPainter } from "./draw.js";
 
 const POSE_POINTS = [0, 9, 10, 11, 12, 13, 14, 15, 16];
-const CONFIDENCE = 0.4; // the value the ISL word model was trained with
+const PICTURE_WIDTH = 640; // plenty for tracking, and quicker than the full picture
 const round = (n) => Math.round(n * 1e4) / 1e4;
-
-async function build(vision, files, Kind, model, options) {
-  const make = (delegate) => Kind.createFromOptions(files, {
-    baseOptions: { modelAssetPath: `/capture/vendor/${model}`, delegate },
-    runningMode: "VIDEO",
-    ...options,
-  });
-  try {
-    return await make("GPU");
-  } catch {
-    return make("CPU");
-  }
-}
 
 // The layout the ISL word model reads: 33 body points, each hand, which hands were seen.
 function wordFrame(body, hands, sides) {
@@ -27,7 +14,7 @@ function wordFrame(body, hands, sides) {
   body?.forEach((p, i) => frame.pose.set([p.x, p.y, p.z, p.visibility || 0], i * 4));
   hands.forEach((hand, n) => {
     // MediaPipe names hands from the camera's side, so its "Left" is the signer's right.
-    const slot = sides[n][0].categoryName === "Left" ? 1 : 0;
+    const slot = sides[n] === "Left" ? 1 : 0;
     if (frame.mask[slot]) return;
     hand.forEach((p, i) => frame[slot ? "right" : "left"].set([p.x, p.y, p.z], i * 3));
     frame.mask[slot] = 1;
@@ -36,50 +23,55 @@ function wordFrame(body, hands, sides) {
 }
 
 export class Tracker {
-  constructor({ video, canvas, onFrame }) {
-    Object.assign(this, { video, canvas, onFrame });
+  constructor({ video, canvas, onFrame, onError = () => {} }) {
+    Object.assign(this, { video, onFrame, onError });
+    this.painter = new HandPainter(canvas);
   }
 
   async start() {
     // Ask for the camera first, so the prompt appears straight away.
     this.video.srcObject = await navigator.mediaDevices.getUserMedia({
-      video: { width: { ideal: 960 }, height: { ideal: 720 }, facingMode: "user" },
+      video: { width: { ideal: 960 }, height: { ideal: 720 }, frameRate: { ideal: 30 }, facingMode: "user" },
     });
     await this.video.play();
-    const vision = await import("/capture/vendor/vision_bundle.mjs");
-    const files = await vision.FilesetResolver.forVisionTasks("/capture/vendor/wasm");
-    [this.hands, this.pose] = await Promise.all([
-      build(vision, files, vision.HandLandmarker, "hand_landmarker.task", {
-        numHands: 2, minHandDetectionConfidence: CONFIDENCE,
-        minHandPresenceConfidence: CONFIDENCE, minTrackingConfidence: CONFIDENCE,
-      }),
-      build(vision, files, vision.PoseLandmarker, "pose_landmarker_lite.task", {
-        numPoses: 1, minPoseDetectionConfidence: CONFIDENCE,
-        minPosePresenceConfidence: CONFIDENCE, minTrackingConfidence: CONFIDENCE,
-      }),
-    ]);
-    this.loop();
+    this.worker = new Worker("/capture/detector.js");
+    await new Promise((resolve, reject) => {
+      this.worker.onerror = () => reject(new Error("Hand tracking did not load."));
+      this.worker.onmessage = ({ data }) => (data.ready ? resolve() : reject(new Error(data.error)));
+      this.worker.postMessage({});
+    });
+    this.worker.onmessage = ({ data }) => this.receive(data);
+    this.painter.start(this.video.videoWidth, this.video.videoHeight);
+    this.send();
   }
 
-  loop() {
+  // Send one picture at a time, always the newest.
+  async send() {
     const { video } = this;
-    if (video.readyState >= 2 && video.currentTime !== this.lastTime) {
-      this.lastTime = video.currentTime;
-      const now = performance.now();
-      const aspect = video.videoWidth / video.videoHeight;
-      const points = (list) => list.map((p) => [round(p.x * aspect), round(p.y), round(p.z * aspect)]);
-      const found = this.hands.detectForVideo(video, now);
-      const body = this.pose.detectForVideo(video, now).landmarks[0];
-      this.canvas.width = video.videoWidth;
-      this.canvas.height = video.videoHeight;
-      drawHands(this.canvas, found.landmarks, now);
-      this.onFrame({
-        t: Math.round(now),
-        hands: found.landmarks.map(points),
-        pose: body ? points(POSE_POINTS.map((i) => body[i])) : null,
-      }, { frame: wordFrame(body, found.landmarks, found.handedness), aspect });
+    if (video.readyState < 2 || video.currentTime === this.lastTime) {
+      return requestAnimationFrame(() => this.send());
     }
-    requestAnimationFrame(() => this.loop());
+    this.lastTime = video.currentTime;
+    const t = Math.round(performance.now());
+    try {
+      const picture = await createImageBitmap(video, { resizeWidth: PICTURE_WIDTH });
+      this.worker.postMessage({ picture, t }, [picture]);
+    } catch {
+      requestAnimationFrame(() => this.send()); // the camera was between pictures
+    }
+  }
+
+  receive({ error, t, hands, sides, body }) {
+    if (error) return this.onError(new Error(error));
+    this.send();
+    const aspect = this.video.videoWidth / this.video.videoHeight;
+    const points = (list) => list.map((p) => [round(p.x * aspect), round(p.y), round(p.z * aspect)]);
+    this.painter.set(hands, sides);
+    this.onFrame({
+      t,
+      hands: hands.map(points),
+      pose: body ? points(POSE_POINTS.map((i) => body[i])) : null,
+    }, { frame: wordFrame(body, hands, sides), aspect });
   }
 }
 

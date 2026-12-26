@@ -87,6 +87,7 @@ $("start").onclick = async () => {
       if (!paused) segmenter.push(frame);
       $("camera").classList.toggle("signing", segmenter.active);
     },
+    onError: (error) => say(`Hand tracking stopped: ${error.message}`),
   });
   try {
     await camera.start();
