@@ -1,7 +1,7 @@
 // Run with: node --test tests/segmenter.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Segmenter } from "../app/static/segmenter.js";
+import { Segmenter } from "../capture/segmenter.js";
 
 const pose = Array.from({ length: 9 }, () => [0.5, 0.5, 0]);
 pose[3] = [0.7, 0.5, 0];
