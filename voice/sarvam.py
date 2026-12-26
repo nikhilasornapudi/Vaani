@@ -20,6 +20,8 @@ _config = json.loads((ROOT / "data" / "phrases.json").read_text(encoding="utf-8"
 PHRASES = {p["id"]: p["text"] for p in _config["phrases"]}
 LANGUAGES = _config["languages"]
 WORDS = json.loads((ROOT / "data" / "words.json").read_text(encoding="utf-8"))
+# Short words that translation gets wrong: it takes "No." for "number".
+FIXED = json.loads((ROOT / "data" / "fixed.json").read_text(encoding="utf-8"))
 SETTINGS = ("SARVAM_API_KEY", "TTS_MODEL", "TTS_SPEAKER")
 
 
@@ -58,6 +60,8 @@ def _call(what, request):
 def translate(text, source, target):
     if source == target:
         return text
+    if source == "en-IN" and target in FIXED.get(text, {}):
+        return FIXED[text][target]
     return _call("Translation", lambda c: c.text.translate(
         input=text,
         source_language_code=source,

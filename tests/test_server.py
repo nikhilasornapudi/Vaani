@@ -69,6 +69,13 @@ def test_one_sign_is_spoken_as_it_is(client, calls):
     assert {name for name, _ in calls} == {"speech"}
 
 
+def test_no_is_not_translated_as_number(client, calls):
+    for path in ("phrase/no", "signs/no"):
+        assert client.get(f"/api/speak/hi-IN/{path}").get_json()["text"] == "नहीं।"
+    for texts in sarvam.FIXED.values():
+        assert set(texts) == set(sarvam.LANGUAGES) - {"en-IN"}
+
+
 def test_several_signs_become_a_sentence(client, calls):
     result = client.get("/api/speak/hi-IN/signs/mother~sick").get_json()
     assert result["english"] == "My mother is sick."
