@@ -4,6 +4,7 @@
   "installCommand": "",
   "buildCommand": "",
   "outputDirectory": ".",
+  "regions": ["bom1"],
   "functions": {
     "api/index.py": {
       "maxDuration": 60,

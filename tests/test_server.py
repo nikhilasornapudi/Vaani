@@ -30,6 +30,7 @@ def calls(monkeypatch):
         monkeypatch.setenv(name, "test-value")
     monkeypatch.delenv("REPLIES", raising=False)
     sarvam.say.cache_clear()
+    sarvam._client.cache_clear()
     server._recent.clear()
     return made
 

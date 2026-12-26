@@ -39,8 +39,14 @@ def _setting(name):
     return value
 
 
+@lru_cache(maxsize=1)
+def _client(key):
+    # Kept between calls, so each one reuses the open connection.
+    return SarvamAI(api_subscription_key=key, timeout=25)
+
+
 def _call(what, request):
-    client = SarvamAI(api_subscription_key=_setting("SARVAM_API_KEY"), timeout=25)
+    client = _client(_setting("SARVAM_API_KEY"))
     try:
         return request(client)
     except Exception as error:
@@ -57,7 +63,7 @@ def translate(text, source, target):
         source_language_code=source,
         target_language_code=target,
         model="mayura:v1",
-        mode="modern-colloquial",
+        mode="formal",
     )).translated_text
 
 
@@ -65,6 +71,7 @@ SENTENCE_RULES = """You turn Indian Sign Language words into one short, natural 
 The words are in the order they were signed, and ISL grammar differs from English.
 Speak as the signer, in the first person where it fits.
 Add only the small words that grammar needs. Never add facts, names, places, feelings or requests that were not signed.
+Do not use verbs such as like, want, need or love unless they were signed. For example "I, tea, hot" becomes "My tea is hot."
 If the words do not fit together, reply with just the words separated by commas.
 Reply with the sentence only."""
 
@@ -83,7 +90,7 @@ def make_sentence(signs):
                 {"role": "system", "content": SENTENCE_RULES},
                 {"role": "user", "content": ", ".join(WORDS[s] for s in signs)},
             ],
-            temperature=0.2,
+            temperature=0,
             max_tokens=80,
         ))
         sentence = " ".join((reply.choices[0].message.content or "").split()).strip('"')
