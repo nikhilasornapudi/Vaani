@@ -124,7 +124,7 @@ def test_problems_are_not_leaked_or_cached(client, monkeypatch):
 
 
 def test_files(client):
-    for path in ("/", "/record", "/data/phrases.json", "/capture/tracker.js"):
+    for path in ("/", "/record", "/demo", "/data/phrases.json", "/capture/tracker.js"):
         assert client.get(path).status_code == 200
     for path in ("/app/server.py", "/voice/sarvam.py", "/app/../.env", "/.env"):
         assert client.get(path).status_code == 404

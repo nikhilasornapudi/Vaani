@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a1312">
+<title>Vaani demo</title>
+<meta name="description" content="Watch Vaani turn Indian Sign Language into speech, and the spoken reply into text.">
+<meta property="og:title" content="Vaani: every hand has a voice">
+<meta property="og:description" content="Sign it. They hear it. A one-minute demo.">
+<meta property="og:image" content="https://vaani-sign.vercel.app/media/poster.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/app/icon.svg">
+<link rel="stylesheet" href="/app/style.css">
+</head>
+<body class="demo">
+<header>
+  <a class="brand" href="/"><span lang="hi">वाणी</span> Vaani</a>
+  <nav><a href="https://github.com/nikhilasornapudi/Vaani">Code</a></nav>
+</header>
+<main>
+  <h1 class="sr">Vaani demo</h1>
+  <video id="film" controls playsinline preload="metadata" poster="/media/poster.jpg" src="/media/vaani-demo-1080p.mp4"></video>
+  <div class="row">
+    <div class="quality" role="group" aria-label="Video quality">
+      <button data-src="/media/vaani-demo-1080p.mp4" aria-pressed="true">1080p</button>
+      <button data-src="/media/vaani-demo-4k.mp4" aria-pressed="false">4K</button>
+    </div>
+    <a class="try" href="/">Try Vaani</a>
+  </div>
+</main>
+<script>
+const film = document.querySelector("#film"), buttons = [...document.querySelectorAll(".quality button")];
+function use(button, play = !film.paused) {
+  const at = film.currentTime;
+  buttons.forEach((b) => b.setAttribute("aria-pressed", b === button));
+  film.src = button.dataset.src;
+  film.addEventListener("loadedmetadata", () => { film.currentTime = at; if (play) film.play(); }, { once: true });
+}
+buttons.forEach((b) => (b.onclick = () => b.getAttribute("aria-pressed") === "true" || use(b)));
+// Large, sharp screens start in 4K.
+if (screen.width * devicePixelRatio >= 3000 && !navigator.connection?.saveData) use(buttons[1], false);
+</script>
+</body>
+</html>

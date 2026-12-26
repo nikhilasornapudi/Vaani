@@ -132,3 +132,14 @@ dialog input { width: 100%; }
   nav { gap: 14px; font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
+
+/* Demo video page */
+.demo main { width: min(1500px, 100%, calc((100dvh - 190px) * 16 / 9)); min-width: min(100%, 320px); margin: 0 auto; padding: 8px 16px 24px; }
+.demo video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #050b0a; border-radius: 18px; }
+.demo .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.demo .row { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; }
+.quality { display: flex; gap: 8px; }
+.quality [aria-pressed="true"] { border-color: var(--speak); color: var(--speak); }
+.try { background: var(--sign); color: #1d1300; font-weight: 700; border-radius: 12px; padding: 10px 18px; }
+.try:hover { background: #ffc34d; color: #1d1300; }
+@media (max-width: 480px) { nav .wide { display: none; } }

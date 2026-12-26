@@ -15,7 +15,7 @@ from flask import Flask, abort, jsonify, request, send_from_directory
 
 from voice import sarvam
 
-PAGE_FOLDERS = ("app", "capture", "classifier", "data")
+PAGE_FOLDERS = ("app", "capture", "classifier", "data", "media")
 PER_MINUTE = 15
 MAX_SIGNS = 6
 mimetypes.add_type("text/javascript", ".js")
@@ -121,6 +121,11 @@ def home():
 @app.get("/record")
 def record():
     return send_from_directory(sarvam.ROOT / "app", "record.html")
+
+
+@app.get("/demo")
+def demo():
+    return send_from_directory(sarvam.ROOT / "app", "demo.html")
 
 
 @app.get("/<folder>/<path:name>")

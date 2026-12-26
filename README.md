@@ -8,6 +8,8 @@ It knows over 300 ISL words from the start, so nobody has to train it.
 
 Built for the Sarvam Year-End Hackathon.
 
+[Watch the one-minute demo](https://vaani-sign.vercel.app/demo).
+
 ## How it works
 
 1. Your browser finds hand and upper-body points in the webcam picture. Video
@@ -97,6 +99,7 @@ first. Keep a record of scores in [results.md](results.md).
 | `classifier/` | The ISL word model, everyday gestures and taught signs |
 | `voice/` | Sarvam sentences, translation, speech and transcription |
 | `app/` | Pages and server |
+| `media/` | Demo video |
 | `api/` | Entry point for Vercel |
 | `tests/` | Automated tests |
 
@@ -110,6 +113,8 @@ first. Keep a record of scores in [results.md](results.md).
 - **Running the model in the browser:**
   [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) from Microsoft,
   MIT license.
+- **Demo video:** the signing clip comes from the MIT-licensed Indian Sign Language
+  Video Dataset, by way of Ishara. The spoken reply is a recorded Sarvam voice.
 
 The licenses are next to the files, in `capture/vendor/` and
 `classifier/vendor/`.
