@@ -1,9 +1,10 @@
 # Vaani
 
-Vaani turns essential Indian Sign Language (ISL) phrases into speech in Indian
-languages. You sign to a webcam, Vaani shows what it understood, and it speaks
-only after you confirm. The other person can reply by voice and Vaani shows
-their words as text.
+Vaani is a two-way conversation between Indian Sign Language (ISL) and spoken
+Indian languages. Sign to a webcam and Vaani says it aloud. The other person
+talks back, and Vaani shows their words as text in the language you read.
+
+It knows over 300 ISL words from the start, so nobody has to train it.
 
 Built for the Sarvam Year-End Hackathon.
 
@@ -11,14 +12,17 @@ Built for the Sarvam Year-End Hackathon.
 
 1. Your browser finds hand and upper-body points in the webcam picture. Video
    never leaves your device.
-2. A sign runs from hands going up to hands coming down.
-3. A classifier in the browser picks one of 15 phrases. If it is unsure, it
-   asks you to sign again.
-4. You confirm with a button, the Enter key, or by signing "yes".
-5. Sarvam translates the phrase, and Sarvam's latest TTS model speaks it.
-6. For replies, Sarvam's speech-to-text turns the spoken answer into text.
+2. A sign model running in the browser reads ISL words from the last three
+   seconds of movement. A held thumbs up, thumbs down or open palm also counts
+   as yes, no or stop. Those are everyday gestures, not ISL signs.
+3. Each word appears on screen. Tap a wrong one to remove it. Lower your hands
+   and Vaani speaks.
+4. If you signed several words, Sarvam 105B turns them into one sentence.
+5. Sarvam translates the sentence, and Sarvam's latest TTS model speaks it.
+6. For the reply, Sarvam's speech-to-text writes down what was said, and Sarvam
+   translates it into your language.
 
-You can also tap a phrase to speak it without a camera.
+You can also tap a phrase or a word to speak it without a camera.
 
 Speech languages: Hindi, Telugu, Tamil, Kannada, Malayalam, Marathi, Bengali,
 Gujarati, Punjabi, Odia and English.
@@ -66,46 +70,49 @@ You need Python 3.10 or newer, Git, a webcam and a Sarvam API key.
 2. Add `SARVAM_API_KEY`, `TTS_MODEL` and `TTS_SPEAKER` as environment variables.
 3. Deploy. Each push to `main` then updates the site.
 
-The API key stays on the server. Visitors can only speak the fixed phrases, and
-each result is cached. Spoken replies are limited per visitor, but only roughly,
-so watch your Sarvam usage while the site is public. To turn replies off, set
-`REPLIES` to `off` and redeploy.
+The API key stays on the server. Visitors can only speak known phrases and
+signs, and results are cached. Sentences and spoken replies are limited per
+visitor, but only roughly, so watch your Sarvam usage while the site is public.
+To turn replies off, set `REPLIES` to `off` and redeploy.
 
-## Teach it signs
+## Teach it a sign
 
-Check the signs first; see [phrases.md](phrases.md).
+If Vaani misses your version of a sign, teach it one of the 15 phrases in
+[phrases.md](phrases.md). Signs you teach win over the built-in model.
 
-1. Open **Teach signs** and type a signer name.
-2. Record about 20 samples of each phrase, plus "Other movement". A phrase needs
-   at least 5 samples to be used.
-3. Press **Train Vaani**, then go back and sign.
+1. Open **Teach a sign** and record at least 5 samples of two or more phrases.
+   About 20 of each, plus "Other movement", works better.
+2. Press **Train Vaani**, then go back and sign.
 
-Samples and training stay in your browser. To teach the public site for
-everyone:
-
-1. Each person records on the site and presses **Download samples**.
-2. One person adds all the files with **Add samples from files** and trains.
-3. They press **Download trained model** and commit the file as
-   `classifier/model.json`.
-
-With two or more signers, the score is for people the model has not seen. Keep
-a record of scores in [results.md](results.md). Get each signer's agreement
-before sharing their samples.
+Samples and training stay in your browser. A team can share samples with
+**Download samples** and **Add samples from files**. Get each signer's agreement
+first. Keep a record of scores in [results.md](results.md).
 
 ## Layout
 
 | Path | Contents |
 | --- | --- |
 | `capture/` | Hand and body tracking, and the numbers taken from each sign |
-| `data/` | Phrase list and sample storage |
-| `classifier/` | Training and prediction |
-| `voice/` | Sarvam translation, speech and transcription |
+| `data/` | Word and phrase lists, and sample storage |
+| `classifier/` | The ISL word model, everyday gestures and taught signs |
+| `voice/` | Sarvam sentences, translation, speech and transcription |
 | `app/` | Pages and server |
 | `api/` | Entry point for Vercel |
 | `tests/` | Automated tests |
 
-`capture/vendor/` holds [MediaPipe](https://github.com/google-ai-edge/mediapipe)
-files from Google, under the Apache 2.0 license included there.
+## Built on
+
+- **ISL word model:** [Ishara](https://github.com/pajiala99/ishara) by Hardik
+  Pajiala, Khushi Dangi and Geetika Parakh, MIT license. We did not train it. It
+  was trained partly on AI4Bharat's INCLUDE dataset.
+- **Hand and body tracking:** [MediaPipe](https://github.com/google-ai-edge/mediapipe)
+  from Google, Apache 2.0 license.
+- **Running the model in the browser:**
+  [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) from Microsoft,
+  MIT license.
+
+The licenses are next to the files, in `capture/vendor/` and
+`classifier/vendor/`.
 
 ## Tests
 
@@ -117,7 +124,8 @@ node --test tests/*.test.mjs
 
 ## Limits
 
-- It reads 15 separate phrases, not continuous ISL.
+- It reads one word at a time, not full ISL grammar, and it makes mistakes,
+  especially with people it has not seen before. Check the words on screen.
 - It does not use facial expressions, which carry meaning in ISL.
-- Accuracy depends on who recorded the samples. Do not rely on it in an
-  emergency.
+- Sentences made from several signs are a best guess at what was meant.
+- Do not rely on it in an emergency.

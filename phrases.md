@@ -1,6 +1,7 @@
 # Phrases
 
-Vaani recognises 15 phrases. The app reads them from `data/phrases.json`; keep
+These are the 15 quick phrases, which you can tap or teach. The signs Vaani
+already knows are in `data/words.json`. The app reads the phrases from `data/phrases.json`; keep
 this table in step with it.
 
 Before recording, check each sign with a fluent Indian Sign Language (ISL) user
