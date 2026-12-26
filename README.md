@@ -10,6 +10,30 @@ Built for the Sarvam Year-End Hackathon.
 
 [Watch the one-minute demo](https://vaani-sign.vercel.app/demo).
 
+## The heart of it: Sarvam
+
+*Vaani* (वाणी) means voice, and that voice is Sarvam.
+
+Reading a sign gives you a word on a screen. That is not a conversation yet.
+Someone still has to say it, in the language of the person standing there, and
+then listen to the answer. Sarvam does all of that.
+
+| Sarvam model | Its part in Vaani | What happens |
+| --- | --- | --- |
+| **Sarvam 105B** | The words | Turns several signs into one natural sentence, and is told never to add anything that was not signed. "I, tea, hot" becomes "My tea is hot." |
+| **Mayura** | The bridge | Carries each sentence between the signer's language and the listener's, in both directions. |
+| **Sarvam's latest TTS model** | The voice | Says it aloud in 11 languages. When someone signs *thank you*, the person beside them hears "धन्यवाद". |
+| **Saaras** | The ears | Listens to the spoken reply and writes it down, so the signer can read it. |
+
+```
+Signer    signs → Sarvam 105B → Mayura → Sarvam's latest TTS model → heard aloud
+Listener  speaks → Saaras → Mayura → read as text
+```
+
+These models are made for Indian languages, and so are the conversations Vaani
+is for: at a clinic, in a shop, across the dinner table. Take Sarvam away and
+Vaani can still see hands. It just has nothing to say.
+
 ## How it works
 
 1. Your browser finds hand and upper-body points in the webcam picture. Video
@@ -20,9 +44,9 @@ Built for the Sarvam Year-End Hackathon.
 3. Each word appears on screen. Tap a wrong one to remove it. Lower your hands
    and Vaani speaks. You can keep signing while it does.
 4. If you signed several words, Sarvam 105B turns them into one sentence.
-5. Sarvam translates the sentence, and Sarvam's latest TTS model speaks it.
-6. For the reply, Sarvam's speech-to-text writes down what was said, and Sarvam
-   translates it into your language.
+5. Mayura translates the sentence, and Sarvam's latest TTS model speaks it.
+6. For the reply, Saaras writes down what was said, and Mayura translates it
+   into your language.
 
 You can also tap a phrase or a word to speak it without a camera.
 
