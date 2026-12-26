@@ -1,4 +1,5 @@
 import { Tracker, cameraMessage } from "../capture/tracker.js";
+import { Segmenter } from "../capture/segmenter.js";
 import { features, arrange } from "../capture/features.js";
 import { OTHER } from "../classifier/classifier.js";
 import * as store from "../data/store.js";
@@ -13,6 +14,8 @@ const added = []; // keys saved in this visit, for Undo
 let samples = await store.allSamples();
 let current = phrases[0];
 let tracker;
+let paused = false;
+const segmenter = new Segmenter((frames) => onSign(frames));
 
 const say = (text) => { $("status").textContent = text; };
 const label = (id) => phrases.find((p) => p.id === id).label;
@@ -27,7 +30,7 @@ function draw() {
     button.append(phrase.label, total);
     button.classList.toggle("done", count(phrase.id) >= TARGET);
     button.setAttribute("aria-pressed", phrase === current);
-    button.onclick = () => { current = phrase; tracker?.segmenter.reset(); draw(); };
+    button.onclick = () => { current = phrase; segmenter.reset(); draw(); };
     return button;
   }));
 }
@@ -77,14 +80,17 @@ $("start").onclick = async () => {
   }
   $("start").disabled = true;
   say("Starting the camera…");
-  tracker = new Tracker({
+  const camera = new Tracker({
     video: $("video"),
     canvas: $("canvas"),
-    onSign,
-    onState: ({ signing }) => $("camera").classList.toggle("signing", signing),
+    onFrame: (frame) => {
+      if (!paused) segmenter.push(frame);
+      $("camera").classList.toggle("signing", segmenter.active);
+    },
   });
   try {
-    await tracker.start();
+    await camera.start();
+    tracker = camera;
     $("start").hidden = true;
     $("pause").disabled = false;
     say("Recording. Lower your hands between signs.");
@@ -95,13 +101,14 @@ $("start").onclick = async () => {
 };
 
 function pause(on) {
-  tracker.paused = on;
+  paused = on;
+  segmenter.reset();
   $("pause").textContent = on ? "Resume" : "Pause";
 }
 
 $("pause").onclick = () => {
-  pause(!tracker.paused);
-  say(tracker.paused ? "Paused. Nothing is being saved." : "Recording.");
+  pause(!paused);
+  say(paused ? "Paused. Nothing is being saved." : "Recording.");
 };
 
 $("undo").onclick = guarded(async () => {
@@ -137,7 +144,7 @@ $("train").onclick = () => {
       await store.saveModel(model);
       return say("Trained, and ready to try. Now measuring how accurate it is…");
     }
-    finish("Trained. Go back to Vaani to try it.");
+    finish("Trained. Go back to the conversation to try it.");
     const text = [
       `${Math.round(report.accuracy * 100)}% of ${report.samples} samples were read correctly when held back from training.`,
       report.signers > 1
@@ -170,12 +177,6 @@ $("files").onchange = guarded(async () => {
   if (fresh.length) await store.addSamples(fresh);
   await refresh();
   say(`Added ${fresh.length} samples. Skipped ${incoming.length - fresh.length}.`);
-});
-
-$("model").onclick = guarded(async () => {
-  const model = await store.ownModel();
-  if (!model) return say("Train Vaani first.");
-  download("model.json", model);
 });
 
 $("clear").onclick = guarded(async () => {

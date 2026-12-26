@@ -37,11 +37,3 @@ export async function clearAll() {
   await run("samples", "readwrite", (s) => s.clear());
   await run("models", "readwrite", (s) => s.clear());
 }
-
-// The visitor's own model wins over the one shipped with the site.
-export async function currentModel() {
-  const own = await ownModel();
-  if (own) return own;
-  const response = await fetch("/classifier/model.json");
-  return response.ok ? response.json() : null;
-}

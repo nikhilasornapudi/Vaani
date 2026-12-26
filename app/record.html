@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Teach signs · Vaani</title>
+<title>Teach a sign · Vaani</title>
+<link rel="icon" href="/app/icon.svg">
 <link rel="stylesheet" href="/app/style.css">
 </head>
-<body>
+<body class="teach">
 <header>
-  <h1>Teach signs</h1>
-  <a href="/">Back to Vaani</a>
+  <a class="brand" href="/"><span lang="hi">वाणी</span> Vaani</a>
+  <a href="/">Back to the conversation</a>
   <label>Signer <input id="signer" maxlength="30" size="12" placeholder="e.g. signer1"></label>
 </header>
 <main>
@@ -19,7 +20,8 @@
       <canvas id="canvas"></canvas>
       <button class="go" id="start">Start camera</button>
     </div>
-    <p>Choose a phrase. Raise your hands, sign it, then lower them. Each sign is
+    <p>Vaani already knows over 300 signs. Teach it one of these if it misses
+    yours. Choose a phrase. Raise your hands, sign it, then lower them. Each sign is
     saved by itself, so just repeat it. For a quick try, teach two phrases five
     times each. Aim for 20 of each for good results.</p>
     <p>Only hand and body points are saved, never video, and they stay in this
@@ -39,7 +41,6 @@
     <div class="row">
       <button id="export">Download samples</button>
       <button id="import">Add samples from files</button>
-      <button id="model">Download trained model</button>
       <button id="clear">Delete everything here</button>
       <input id="files" type="file" accept=".json" multiple hidden>
     </div>
