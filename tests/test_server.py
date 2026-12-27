@@ -17,7 +17,24 @@ def calls(monkeypatch):
             return SimpleNamespace(**result)
         return call
 
+    def decide(**k):
+        made.append(("decide", k))
+        options = k["questions"]["pick"]["criteria"]
+        likely = next((o for o in ("tea", "yes") if o in options), None)
+        rest = 0.1 / max(1, len(options) - 1)
+        return SimpleNamespace(answers={"pick": SimpleNamespace(
+            probabilities={o: 0.9 if o == likely else rest for o in options})})
+
+    states = iter(["running", "completed"])
+    blocks = [SimpleNamespace(text="<table><tr><td>Paracetamol</td><td>500 mg</td></tr></table>", reading_order=2),
+              SimpleNamespace(text="City Clinic", reading_order=1)]
     fake = SimpleNamespace(
+        decisions=SimpleNamespace(create=decide),
+        doc_ai=SimpleNamespace(
+            parse=record("parse", job_id="20260707_6eb74174-e2c3-490d-afe5-d2e7e9e2b6c7"),
+            get_status=lambda job: SimpleNamespace(status=next(states)),
+            get_results=lambda job, format: SimpleNamespace(
+                documents=[SimpleNamespace(pages=[SimpleNamespace(blocks=blocks)])])),
         text=SimpleNamespace(translate=record("translate", translated_text="अनुवाद")),
         text_to_speech=SimpleNamespace(
             convert=record("speech", audios=[base64.b64encode(b"RIFF").decode()])),
@@ -30,6 +47,7 @@ def calls(monkeypatch):
         monkeypatch.setenv(name, "test-value")
     monkeypatch.delenv("REPLIES", raising=False)
     sarvam.say.cache_clear()
+    sarvam._in_language.cache_clear()
     sarvam._client.cache_clear()
     server._recent.clear()
     return made
@@ -128,3 +146,53 @@ def test_files(client):
         assert client.get(path).status_code == 200
     for path in ("/app/server.py", "/voice/sarvam.py", "/app/../.env", "/.env"):
         assert client.get(path).status_code == 404
+
+
+# ---- Choices and papers
+
+HOME = {"Origin": "http://localhost"}
+TALK = [{"who": "hearing", "said": "Do you want tea?"}]
+
+
+def test_unclear_sign_is_settled_by_the_conversation(client, calls):
+    # The camera slightly preferred "deer", but only "tea" answers the question.
+    response = client.post("/api/guess", headers=HOME, json={
+        "seen": {"deer": 0.4, "tea": 0.35}, "signed": [], "conversation": TALK})
+    words = response.get_json()["words"]
+    assert [w["id"] for w in words] == ["tea", "deer"]
+    assert words[0]["chance"] > 0.8 and abs(sum(w["chance"] for w in words) - 1) < 0.01
+    name, sent = calls[-1]
+    assert name == "decide" and sent["model"] == "sarvam-prism"
+    assert sent["state"]["conversation"][0]["said"] == "Do you want tea?"
+
+
+@pytest.mark.parametrize("body", [
+    {}, {"seen": {"tea": 0.5}, "conversation": []}, {"seen": {"tea": 0.5, "nope": 0.4}, "conversation": []},
+    {"seen": {"tea": 0.5, "deer": 9}, "conversation": []}, {"seen": {"tea": 0.5, "deer": 0.4}}])
+def test_bad_guesses_are_refused(client, calls, body):
+    assert client.post("/api/guess", headers=HOME, json=body).status_code == 400
+    assert calls == []
+
+
+def test_answers_come_from_the_ready_phrases(client, calls):
+    response = client.post("/api/answers/hi-IN", headers=HOME, json={"conversation": TALK})
+    found = response.get_json()["answers"]
+    assert found[0]["id"] == "yes" and all(a["id"] in sarvam.PHRASES for a in found)
+    assert client.get(f"/api/speak/hi-IN/phrase/{found[0]['id']}").status_code == 200
+
+
+def test_paper(client, calls):
+    job = client.post("/api/paper", headers=HOME, data=b"photo", content_type="image/jpeg").get_json()["job"]
+    assert client.post(f"/api/paper/{job}/hi-IN", headers=HOME).get_json() == {"reading": True}
+    done = client.post(f"/api/paper/{job}/hi-IN", headers=HOME).get_json()
+    assert done["text"] == "अनुवाद" and done["english"]
+    assert done["paper"] == "City Clinic\nParacetamol 500 mg"
+    assert "Paracetamol 500 mg" in [k for n, k in calls if n == "chat"][-1]["messages"][1]["content"]
+
+
+def test_new_calls_need_our_own_page(client, calls):
+    for path in ("/api/guess", "/api/answers/hi-IN", "/api/paper", "/api/paper/" + "a" * 30 + "/hi-IN"):
+        assert client.post(path, headers={"Origin": "https://other.example"}).status_code == 403
+    assert client.post("/api/paper", headers=HOME, data=b"x", content_type="text/html").status_code == 400
+    assert client.post("/api/paper/short/hi-IN", headers=HOME).status_code == 404
+    assert calls == []

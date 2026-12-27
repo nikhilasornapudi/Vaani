@@ -7,17 +7,19 @@ On Vercel, api/index.py runs the /api routes and Vercel serves the files.
 
 import mimetypes
 import os
+import re
 import time
 from collections import defaultdict, deque
 from urllib.parse import urlsplit
 
-from flask import Flask, abort, jsonify, request, send_from_directory
+from flask import Flask, abort, jsonify, make_response, request, send_from_directory
 
 from voice import sarvam
 
 PAGE_FOLDERS = ("app", "capture", "classifier", "data", "media")
-PER_MINUTE = 15
+PER_MINUTE = 30
 MAX_SIGNS = 6
+PICTURES = ("image/jpeg", "image/png")
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("text/javascript", ".mjs")
 mimetypes.add_type("application/wasm", ".wasm")
@@ -30,6 +32,11 @@ _recent = defaultdict(deque)
 @app.errorhandler(sarvam.VoiceError)
 def voice_problem(error):
     return jsonify(error=str(error)), 502
+
+
+@app.errorhandler(413)
+def too_large(_):
+    return jsonify(error="That file is too large."), 413
 
 
 @app.errorhandler(429)
@@ -62,6 +69,22 @@ def slow_down():
     if len(times) >= PER_MINUTE:
         abort(429)
     times.append(now)
+
+
+def own_page_only():
+    if urlsplit(request.headers.get("Origin", "")).netloc != request.host:
+        abort(make_response(jsonify(error="Requests from other sites are not allowed."), 403))
+
+
+def conversation():
+    """The last few lines of the conversation, as sent by the page."""
+    lines = (request.get_json(silent=True) or {}).get("conversation")
+    if not isinstance(lines, list):
+        abort(400)
+    return [
+        {"who": "signer" if line.get("who") == "signer" else "hearing person", "said": str(line.get("said", ""))[:300]}
+        for line in lines[-6:] if isinstance(line, dict)
+    ]
 
 
 def cached(result):
@@ -102,12 +125,58 @@ def reply(language, read):
     check_language(read)
     if not replies_on():
         return jsonify(error="Spoken replies are turned off."), 403
-    if urlsplit(request.headers.get("Origin", "")).netloc != request.host:
-        return jsonify(error="Requests from other sites are not allowed."), 403
+    own_page_only()
     slow_down()
     text = sarvam.transcribe(request.get_data(), request.mimetype, language).strip()
     translation = sarvam.translate(text, language, read) if text and language != read else ""
     return jsonify(text=text, translation=translation)
+
+
+@app.post("/api/guess")
+def guess():
+    """Work out an unclear sign from what it looked like and the conversation."""
+    own_page_only()
+    slow_down()
+    body = request.get_json(silent=True) or {}
+    seen, signed = body.get("seen"), body.get("signed", [])
+    if not isinstance(seen, dict) or not 2 <= len(seen) <= 5 or not isinstance(signed, list) or len(signed) > MAX_SIGNS:
+        abort(400)
+    if any(s not in sarvam.WORDS for s in [*seen, *map(str, signed)]):
+        abort(400)
+    if any(not isinstance(look, (int, float)) or not 0 <= look <= 1 for look in seen.values()):
+        abort(400)
+    return jsonify(words=sarvam.guess_sign(seen, conversation(), signed))
+
+
+@app.post("/api/answers/<read>")
+def answers(read):
+    """Ready phrases that would answer the last thing said."""
+    check_language(read)
+    own_page_only()
+    slow_down()
+    lines = conversation()
+    if not lines:
+        abort(400)
+    return jsonify(answers=sarvam.suggest_answers(lines, read))
+
+
+@app.post("/api/paper")
+def paper():
+    """Start reading a photo of a paper."""
+    own_page_only()
+    slow_down()
+    if request.mimetype not in PICTURES or not request.content_length:
+        abort(400)
+    return jsonify(job=sarvam.start_paper(request.get_data(), request.mimetype))
+
+
+@app.post("/api/paper/<job>/<read>")
+def paper_result(job, read):
+    check_language(read)
+    own_page_only()
+    if not re.fullmatch(r"[\w-]{20,80}", job):
+        abort(404)
+    return jsonify(sarvam.read_paper(job, read) or {"reading": True})
 
 
 # The routes below are for running on your own computer.
