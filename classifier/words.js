@@ -54,7 +54,7 @@ function travel(frames, aspect) {
 
 export class WordReader {
   // onWord(word, replaces): a word was read. `replaces` means it corrects the last one.
-  // onMiss(): a sign ended and could not be read.
+  // onMiss(top): a sign ended and was unclear. `top` is what it looked like most.
   constructor(ask, { onWord, onMiss = () => {} }) {
     Object.assign(this, { ask, onWord, onMiss });
     this.frames = [];
@@ -77,11 +77,11 @@ export class WordReader {
     this.skipping = true;
   }
 
-  async read(from, to, aspect) {
+  async read(from, to, aspect, rest = false) {
     const frames = this.frames.filter((f) => f.t >= from && f.t <= to).map((f) => f.frame);
     if (frames.length < 6 || nothingToRead(frames, aspect)) return null;
     const answer = await this.ask(frames, aspect);
-    return answer.word === REST ? null : answer;
+    return answer.word === REST && !rest ? null : answer;
   }
 
   // Take one frame. `up` says whether the hands are raised.
@@ -126,13 +126,14 @@ export class WordReader {
     const { start, said, active, held } = this;
     this.reset();
     const { turn } = this;
-    const answer = said.length > 1 ? null : await this.read(start, t, aspect);
+    const whole = said.length > 1 ? null : await this.read(start, t, aspect, true);
+    const answer = whole?.word === REST ? null : whole;
     if (turn !== this.turn && this.start === null) return;
     const needed = said.length ? SURE_TO_CHANGE : SURE_AT_END;
     if (answer?.score >= needed && answer.word !== (said[0] ?? held)) {
       this.onWord(answer.word, said.length > 0);
     } else if (!said.length && !held && active - start > 1100) {
-      this.onMiss();
+      this.onMiss((whole?.top ?? []).filter((w) => w.word !== REST));
     }
   }
 }

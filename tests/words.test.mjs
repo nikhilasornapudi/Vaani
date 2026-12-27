@@ -35,6 +35,13 @@ test("unsure answers and rest do not count", async () => {
   assert.deepEqual(await run(says("still")), ["missed"]);
   assert.deepEqual(await run(says("hello"), { signing: () => false, up: () => true }), []);
 });
+test("an unclear sign passes on what it looked like, without rest", async () => {
+  const top = [{ word: "still", score: 0.4 }, { word: "tea", score: 0.3 }, { word: "deer", score: 0.2 }];
+  let seen;
+  const reader = new WordReader(async () => ({ ...top[0], top }), { onWord: assert.fail, onMiss: (list) => { seen = list; } });
+  for (let t = 1; t < 5000; t += 50) await reader.push(t, input(t, t > 500 && t < 3500), t > 500 && t < 3500);
+  assert.deepEqual(seen.map((w) => w.word), ["tea", "deer"]);
+});
 test("a new sign never sees the one before it", async () => {
   const signing = (t) => (t > 500 && t < 2500) || (t > 3500 && t < 5500);
   let longest = 0;

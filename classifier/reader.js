@@ -11,8 +11,8 @@ const session = (async () => {
   const read = async ({ frames, aspect }) => {
     const input = new ort.Tensor("float32", framesToInput(frames, aspect), [1, 64, 478]);
     const { data } = (await model.run({ features: input })).probs;
-    const best = data.indexOf(Math.max(...data));
-    return { word: classes[best], score: data[best] };
+    const top = [...data].map((score, i) => ({ word: classes[i], score })).sort((a, b) => b.score - a.score).slice(0, 6);
+    return { ...top[0], top };
   };
   // The first run is slow, so do it before anyone signs.
   const empty = { pose: new Float32Array(132), left: new Float32Array(63), right: new Float32Array(63), mask: new Float32Array(2) };
