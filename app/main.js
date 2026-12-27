@@ -4,8 +4,9 @@ import { predict } from "../classifier/classifier.js";
 import { Gestures } from "../classifier/gestures.js";
 import { WordReader, loadWords } from "../classifier/words.js";
 import { ownModel } from "../data/store.js";
-import { api } from "./api.js";
+import { api, post } from "./api.js";
 import { listen, play, unlock } from "./audio.js";
+import { photograph } from "./photo.js";
 import { openingAnimation } from "./particles.js";
 
 const $ = (id) => document.getElementById(id);
@@ -20,6 +21,9 @@ let microphone = null;
 let level = 0;
 let notice = { text: "", until: 0 };
 let view = {}; // what the camera last saw
+let talk = []; // the conversation so far, which helps with unclear signs and answers: {who, said}
+let unsure = null; // an unclear sign being worked out
+let readingPaper = false;
 
 const live = () => $("stage").classList.contains("live");
 
@@ -37,6 +41,7 @@ function showState() {
   else if (listening) text = listening === "on" ? "Listening to them…" : "Writing it down…";
   else if (!live()) text = speaking ? "Speaking…" : "";
   else if (view.pose === false) text = "Step back so I can see your head and shoulders.";
+  else if (unsure) text = unsure.asked ? "Did you mean one of these?" : "Working out that sign…";
   else if (words.length) text = "Lower your hands and I'll say it.";
   else if (view.up) text = "Watching…";
   else text = speaking ? "Speaking. You can keep signing." : "Ready. Sign to me.";
@@ -79,6 +84,11 @@ function addMessage(side, text, notes, again) {
   }
   $("log").append(item);
   $("log").scrollTop = $("log").scrollHeight;
+  return item;
+}
+
+function remember(who, said) {
+  talk = [...talk, { who, said }].slice(-6);
 }
 
 // Speech is fetched once, and as early as possible, so it is ready when it is needed.
@@ -124,7 +134,11 @@ async function speakLines() {
         lines.push({ speech, again: true });
         speakLines();
       };
-      if (!again) addMessage("sign", text, [english !== text && english, signed && `Signed: ${signed}`], repeat);
+      if (!again) {
+        addMessage("sign", text, [english !== text && english, signed && `Signed: ${signed}`], repeat);
+        document.querySelector("#log .answers")?.remove();
+        remember("signer", english);
+      }
       await play(audio, setLevel, (seconds) => caption(text, seconds));
     } catch (error) {
       notify(error.message);
@@ -149,6 +163,7 @@ async function talkBack() {
   if (microphone) return microphone.stop();
   if (speaking || listening) return;
   words = [];
+  settle();
   showWords();
   reader?.reset();
   listening = "on";
@@ -164,7 +179,8 @@ async function talkBack() {
       method: "POST", headers: { "Content-Type": blob.type }, body: blob,
     });
     if (!text) return notify("I didn't catch that. Try again.");
-    addMessage("speak", translation || text, [translation && text]);
+    remember("hearing", text);
+    offerAnswers(addMessage("speak", translation || text, [translation && text]));
   } catch (error) {
     notify(error.name === "NotAllowedError" ? "Allow microphone access so they can talk back." : error.message);
   } finally {
@@ -172,6 +188,77 @@ async function talkBack() {
     listening = "";
     showState();
     speakLines();
+  }
+}
+
+// Sarvam Prism picks the ready phrases that would answer what was just said.
+async function offerAnswers(message) {
+  const said = talk.at(-1);
+  try {
+    const { answers } = await post(`/api/answers/${$("read").value}`, { conversation: talk });
+    if (!answers.length || talk.at(-1) !== said) return; // already answered
+    const row = document.createElement("div");
+    row.className = "answers";
+    row.setAttribute("role", "group");
+    row.setAttribute("aria-label", "Quick answers");
+    row.append(...answers.map(({ id, text }) => {
+      const button = document.createElement("button");
+      button.textContent = text;
+      button.onclick = () => {
+        row.remove();
+        say(`phrase/${id}`);
+      };
+      return button;
+    }));
+    message.after(row);
+    $("log").scrollTop = $("log").scrollHeight;
+  } catch {
+    // Quick answers are an extra. The signer can still sign.
+  }
+}
+
+// ---- Papers
+
+async function showPaper(file) {
+  if (!file || readingPaper) return;
+  readingPaper = true;
+  $("paper").disabled = true;
+  const message = addMessage("paper", "Reading your paper…", []);
+  message.classList.add("busy");
+  try {
+    const { blob, url } = await photograph(file);
+    const picture = new Image();
+    picture.src = url;
+    picture.alt = "Your photo of the paper";
+    message.prepend(picture);
+    $("log").scrollTop = $("log").scrollHeight;
+    const language = $("read").value;
+    const { job } = await api("/api/paper", { method: "POST", headers: { "Content-Type": blob.type }, body: blob });
+    let result;
+    const until = Date.now() + 90000;
+    do {
+      if (Date.now() > until) throw new Error("That took too long. Please try again.");
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      result = await post(`/api/paper/${job}/${language}`, {});
+    } while (result.reading);
+    message.querySelector("b").textContent = result.text;
+    const all = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = "What is written on it";
+    const written = document.createElement("p");
+    written.textContent = result.paper;
+    all.append(summary, written);
+    const care = document.createElement("small");
+    care.textContent = "This can be wrong. Check medicines, dates and amounts with a person.";
+    message.append(care, all);
+    remember("signer", `(showed a paper) ${result.english}`);
+  } catch (error) {
+    message.querySelector("b").textContent = error.message;
+  } finally {
+    message.classList.remove("busy");
+    readingPaper = false;
+    $("paper").disabled = false;
+    $("log").scrollTop = $("log").scrollHeight;
   }
 }
 
@@ -199,9 +286,58 @@ function addWord(id, { taught = false, replaces = false } = {}) {
   if (replaces) words.pop();
   if (words.at(-1)?.id === id || words.length >= MAX_WORDS) return;
   words.push({ id, text: vocabulary[id], taught, at: performance.now() });
+  settle();
+  $("guide").hidden = true;
   if (words.length === 1) fetchSpeech(pathFor(words));
   tracker.painter.burst();
   showWords();
+  showState();
+}
+
+// ---- Unclear signs. Sarvam Prism weighs what the sign looked like against the
+// conversation. If one word clearly wins it is used. If not, the signer picks.
+
+const LOOK = 0.04; // anything less likely than this is noise
+const CLEAR = 0.6;
+const PICK_MS = 7000;
+
+function settle() {
+  clearTimeout(unsure?.timer);
+  unsure = null;
+  $("maybe").hidden = true;
+}
+
+async function workOut(top) {
+  const seen = top.filter((w) => w.score >= LOOK && vocabulary[w.word] && w.word !== words.at(-1)?.id).slice(0, 5);
+  if (listening || words.length >= MAX_WORDS) return;
+  if (seen.length < 2) {
+    if (!words.length && !speaking) notify("I missed that sign. Try it again, a little slower.");
+    return;
+  }
+  settle();
+  const mine = unsure = {};
+  showState();
+  let ranked = seen.map((w) => ({ id: w.word, chance: 0 })); // if Prism can't be reached
+  try {
+    ({ words: ranked } = await post("/api/guess", {
+      seen: Object.fromEntries(seen.map((w) => [w.word, w.score])),
+      signed: words.map((w) => w.id),
+      conversation: talk,
+    }));
+  } catch {
+    // The signer picks.
+  }
+  if (unsure !== mine) return; // they have moved on
+  if (ranked[0].chance >= CLEAR) return addWord(ranked[0].id);
+  mine.asked = true;
+  mine.timer = setTimeout(() => { settle(); showState(); }, PICK_MS);
+  $("maybe").replaceChildren(...ranked.slice(0, 3).map(({ id }) => {
+    const button = document.createElement("button");
+    button.textContent = vocabulary[id];
+    button.onclick = () => addWord(id);
+    return button;
+  }));
+  $("maybe").hidden = false;
   showState();
 }
 
@@ -234,7 +370,7 @@ function onFrame(frame, wordInput) {
   }
   if (!reader.resting) restedAt = null;
   else restedAt ??= frame.t;
-  if (!words.length || restedAt === null) return;
+  if (!words.length || restedAt === null || unsure) return;
   const rested = frame.t - Math.max(restedAt, words.at(-1).at);
   if (rested > 150) fetchSpeech(pathFor(words));
   if (rested > PAUSE_MS) saySigns();
@@ -280,32 +416,68 @@ let vocabulary = {};
 const stopIdle = openingAnimation($("idle"));
 requestAnimationFrame(drawWave);
 
-$("start").onclick = async () => {
-  $("start").disabled = true;
-  $("start").textContent = "Getting ready…";
+async function begin(clip) {
+  const button = clip ? $("sample") : $("start");
+  const label = button.textContent;
+  $("start").disabled = $("sample").disabled = true;
+  button.textContent = "Getting ready…";
   $("note").textContent = "The first start downloads the sign model, so give it a moment.";
   unlock();
   try {
     tracker = new Tracker({
       video: $("video"), canvas: $("hands"), onFrame, onError: (error) => notify(`Hand tracking stopped: ${error.message}`),
     });
-    const [ask] = await Promise.all([loadWords(), tracker.start()]);
+    const [ask] = await Promise.all([loadWords(), tracker.start(clip)]);
     reader = new WordReader(ask, {
       onWord: (word, replaces) => addWord(word, { replaces }),
-      onMiss: () => { if (!words.length && !speaking) notify("I missed that sign. Try it again, a little slower."); },
+      onMiss: workOut,
     });
     $("stage").classList.add("live");
     $("hero").inert = true;
     setTimeout(stopIdle, 900); // after it has faded out
+    if (clip) await $("video").play();
+    else showGuide();
     showState();
   } catch (error) {
-    $("start").disabled = false;
-    $("start").textContent = "Try again";
+    $("start").disabled = $("sample").disabled = false;
+    button.textContent = clip ? label : "Try again";
     $("note").textContent = cameraMessage(error);
   }
+}
+
+function showGuide() {
+  $("guide").hidden = false;
+  $("guide").firstElementChild.play().catch(() => {});
+}
+
+$("start").onclick = () => begin();
+$("sample").onclick = () => begin("/media/sample.mp4");
+$("video").onended = () => {
+  settle();
+  $("after").hidden = false;
+};
+$("replay").onclick = () => {
+  $("after").hidden = true;
+  $("video").play();
+};
+$("useCamera").onclick = async () => {
+  try {
+    await tracker.watch();
+    $("after").hidden = true;
+    reader.reset();
+    showGuide();
+  } catch (error) {
+    notify(cameraMessage(error));
+  }
+};
+$("paper").onclick = () => $("photo").click();
+$("photo").onchange = () => {
+  showPaper($("photo").files[0]);
+  $("photo").value = "";
 };
 $("clear").onclick = () => {
   words = [];
+  settle();
   showWords();
   reader.reset();
   showState();
@@ -350,6 +522,6 @@ $("wordButtons").replaceChildren(...Object.entries(vocabulary).filter(([id]) => 
   item.append(button, how);
   return item;
 }));
-$("mic").hidden = !features.replies;
+$("mic").hidden = $("paper").hidden = !features.replies;
 if (!features.speech) notify("Speech is not set up on this site yet.");
 taughtModel = await ownModel();

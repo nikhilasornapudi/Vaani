@@ -4,3 +4,7 @@ export async function api(path, options) {
   if (!response.ok) throw new Error(body.error || "Something went wrong. Please try again.");
   return body;
 }
+
+export const post = (path, body) => api(path, {
+  method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+});

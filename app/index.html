@@ -31,11 +31,27 @@
         <li>Wait for the word to appear, then sign the next.</li>
         <li>Lower your hands. Vaani says it aloud.</li>
       </ol>
-      <button class="go" id="start">Start signing</button>
+      <div class="starts">
+        <button class="go" id="start">Start signing</button>
+        <button id="sample">Watch a sample</button>
+      </div>
       <p class="fine" id="note">Your video never leaves this device.</p>
     </div>
     <p class="state" id="state" role="status" hidden></p>
+    <figure class="guide" id="guide" hidden>
+      <video src="/media/thank-you.mp4" muted loop playsinline preload="none"></video>
+      <figcaption>New to signing? Copy this: <b>thank you</b></figcaption>
+    </figure>
+    <div class="after" id="after" hidden>
+      <h2>Now you try.</h2>
+      <div class="starts">
+        <button class="go" id="useCamera">Use my camera</button>
+        <button id="replay">Watch again</button>
+      </div>
+      <p class="fine">Sample from the Indian Sign Language Video Dataset (MIT).</p>
+    </div>
     <div class="lower">
+      <div class="maybe" id="maybe" role="group" aria-label="Did you mean" hidden></div>
       <p id="caption" aria-hidden="true" hidden></p>
       <div class="tray" id="tray" hidden>
         <div id="chips"></div>
@@ -56,10 +72,14 @@
       </li>
     </ol>
     <div class="quick" id="quick" role="group" aria-label="Quick phrases"></div>
+    <div class="tools">
     <button class="mic" id="mic">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 0 0-7 0v5A3.5 3.5 0 0 0 12 15Zm6-3.500a6 6 0 0 1-12 0H4a8 8 0 0 0 7 7.900V22h2v-2.600a8 8 0 0 0 7-7.900Z"/></svg>
       <span id="micText">Tap to talk back</span>
     </button>
+    <button class="paper" id="paper" title="The photo is sent to Sarvam to be read">Show a paper</button>
+    <input type="file" id="photo" accept="image/*" capture="environment" hidden>
+    </div>
   </section>
 </main>
 <dialog id="words" aria-labelledby="wordsTitle">
