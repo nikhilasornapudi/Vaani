@@ -28,12 +28,30 @@ export class Tracker {
     this.painter = new HandPainter(canvas);
   }
 
-  async start() {
+  // Watch the camera, or a clip if one is given. A clip waits for play().
+  async watch(clip) {
+    const { video } = this;
+    if (clip) {
+      video.src = clip;
+      await new Promise((resolve, reject) => {
+        video.onloadeddata = resolve;
+        video.onerror = () => reject(new Error("The sample did not load."));
+      });
+    } else {
+      const camera = await navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 960 }, height: { ideal: 720 }, frameRate: { ideal: 30 }, facingMode: "user" },
+      });
+      video.removeAttribute("src");
+      video.srcObject = camera;
+      await video.play();
+    }
+    this.lastTime = null;
+    this.painter.start(video.videoWidth, video.videoHeight);
+  }
+
+  async start(clip) {
     // Ask for the camera first, so the prompt appears straight away.
-    this.video.srcObject = await navigator.mediaDevices.getUserMedia({
-      video: { width: { ideal: 960 }, height: { ideal: 720 }, frameRate: { ideal: 30 }, facingMode: "user" },
-    });
-    await this.video.play();
+    await this.watch(clip);
     this.worker = new Worker("/capture/detector.js");
     await new Promise((resolve, reject) => {
       this.worker.onerror = () => reject(new Error("Hand tracking did not load."));
@@ -41,7 +59,6 @@ export class Tracker {
       this.worker.postMessage({});
     });
     this.worker.onmessage = ({ data }) => this.receive(data);
-    this.painter.start(this.video.videoWidth, this.video.videoHeight);
     this.send();
   }
 

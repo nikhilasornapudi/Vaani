@@ -19,6 +19,7 @@ export class HandPainter {
 
   start(width, height) {
     Object.assign(this.canvas, { width, height });
+    if (this.last) return; // already drawing, and only the size changed
     this.last = performance.now();
     const frame = (now) => {
       this.draw(now, Math.min(now - this.last, 60));
