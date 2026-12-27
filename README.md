@@ -24,10 +24,14 @@ then listen to the answer. Sarvam does all of that.
 | **Mayura** | The bridge | Carries each sentence between the signer's language and the listener's, in both directions. |
 | **Sarvam's latest TTS model** | The voice | Says it aloud in 11 languages. When someone signs *thank you*, the person beside them hears "धन्यवाद". |
 | **Saaras** | The ears | Listens to the spoken reply and writes it down, so the signer can read it. |
+| **Sarvam Prism** | The judgement | When two signs look alike, it weighs them against the conversation. After "Would you like something to drink?" it leans to *tea*; after "Which animal did you see?" it leans to *deer*. It also picks answers the signer can tap. |
+| **Document AI** | The eyes for paper | Reads a photo of a notice, bill or prescription, so Sarvam 105B can explain it in plain words. |
 
 ```
 Signer    signs → Sarvam 105B → Mayura → Sarvam's latest TTS model → heard aloud
-Listener  speaks → Saaras → Mayura → read as text
+          (unclear sign → Sarvam Prism → the likelier word, or "Did you mean?")
+Listener  speaks → Saaras → Mayura → read as text → Sarvam Prism → answers to tap
+Paper     photo → Document AI → Sarvam 105B → Mayura → read as text
 ```
 
 These models are made for Indian languages, and so are the conversations Vaani
@@ -46,9 +50,19 @@ Vaani can still see hands. It just has nothing to say.
 4. If you signed several words, Sarvam 105B turns them into one sentence.
 5. Mayura translates the sentence, and Sarvam's latest TTS model speaks it.
 6. For the reply, Saaras writes down what was said, and Mayura translates it
-   into your language.
+   into your language. Sarvam Prism then offers up to four ready answers.
+   Tap one and Vaani says it.
+7. If a sign is unclear, Prism weighs what it looked like against the
+   conversation. If it still is not sure, Vaani asks "Did you mean one of
+   these?"
+8. **Show a paper** takes a photo of a notice, bill or prescription and explains
+   it. Medicines are never explained or translated by a model: they are shown as
+   written, and plain code turns "1-0-1" into "Morning 1 · Night 1". In our tests,
+   translation lost a dose in some languages, so we took that job away from it.
 
-You can also tap a phrase or a word to speak it without a camera.
+You can also tap a phrase or a word to speak it without a camera. No webcam, or
+no signing yet? Press **Watch a sample**: a recorded clip goes through the same
+sign reader and the same Sarvam voice as a live camera.
 
 Speech languages: Hindi, Telugu, Tamil, Kannada, Malayalam, Marathi, Bengali,
 Gujarati, Punjabi, Odia and English.
@@ -97,7 +111,7 @@ You need Python 3.10 or newer, Git, a webcam and a Sarvam API key.
 3. Deploy. Each push to `main` then updates the site.
 
 The API key stays on the server. Visitors can only speak known phrases and
-signs, and results are cached. Sentences and spoken replies are limited per
+signs, and results are cached. Sentences, replies and photos are limited per
 visitor, but only roughly, so watch your Sarvam usage while the site is public.
 To turn replies off, set `REPLIES` to `off` and redeploy.
 
@@ -121,9 +135,9 @@ first. Keep a record of scores in [results.md](results.md).
 | `capture/` | Hand and body tracking, and the numbers taken from each sign |
 | `data/` | Word and phrase lists, and sample storage |
 | `classifier/` | The ISL word model, everyday gestures and taught signs |
-| `voice/` | Sarvam sentences, translation, speech and transcription |
+| `voice/` | Sarvam sentences, translation, speech, transcription, choices and papers |
 | `app/` | Pages and server |
-| `media/` | Demo video |
+| `media/` | Demo video and sample clips |
 | `api/` | Entry point for Vercel |
 | `tests/` | Automated tests |
 
@@ -137,8 +151,9 @@ first. Keep a record of scores in [results.md](results.md).
 - **Running the model in the browser:**
   [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) from Microsoft,
   MIT license.
-- **Demo video:** the signing clip comes from the MIT-licensed Indian Sign Language
-  Video Dataset, by way of Ishara. The spoken reply is a recorded Sarvam voice.
+- **Demo video and sample clips:** the signing comes from the MIT-licensed Indian Sign Language
+  Video Dataset, by way of Ishara. In the demo
+  video, the spoken reply is a recorded Sarvam voice.
 
 The licenses are next to the files, in `capture/vendor/` and
 `classifier/vendor/`.
@@ -157,4 +172,9 @@ node --test tests/*.test.mjs
   especially with people it has not seen before. Check the words on screen.
 - It does not use facial expressions, which carry meaning in ISL.
 - Sentences made from several signs are a best guess at what was meant.
+- Explanations of papers can be wrong, and a medicine that Vaani does not
+  recognise as one could be missed. Check medicines, dates and amounts with a
+  person.
+- Your video stays on your device, but a photo you choose to show is sent to
+  Sarvam to be read.
 - Do not rely on it in an emergency.
