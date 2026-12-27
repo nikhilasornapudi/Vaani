@@ -19,6 +19,8 @@ def calls(monkeypatch):
 
     def decide(**k):
         made.append(("decide", k))
+        if "clear" in k["questions"]:
+            return SimpleNamespace(answers={"clear": SimpleNamespace(noul=0.9)})
         options = k["questions"]["pick"]["criteria"]
         likely = next((o for o in ("tea", "yes") if o in options), None)
         rest = 0.1 / max(1, len(options) - 1)
@@ -188,12 +190,42 @@ def test_paper(client, calls):
     done = client.post(f"/api/paper/{job}/hi-IN", headers=HOME).get_json()
     assert done["text"] == "अनुवाद" and done["english"]
     assert done["paper"] == "City Clinic\nParacetamol 500 mg"
-    assert "Paracetamol 500 mg" in [k for n, k in calls if n == "chat"][-1]["messages"][1]["content"]
+    assert done["medicines"] == [{"written": "Paracetamol 500 mg", "when": ""}]
+    # No model is ever asked to explain or translate a medicine.
+    assert not any("Paracetamol" in str(k) for name, k in calls if name in ("chat", "translate"))
 
 
-def test_list_numbers_are_not_doses():
-    assert sarvam._bullets("1. Tab. Paracetamol 500 mg\n2) ORS\n10.30 AM\n1 tablet") == (
-        "- Tab. Paracetamol 500 mg\n- ORS\n10.30 AM\n1 tablet")
+@pytest.mark.parametrize("written, when", [
+    ("1. Tab. Paracetamol 500 mg, 1-0-1 after food", "Morning 1 · Night 1"),
+    ("Cap. Omez 1 - 1 - 1", "Morning 1 · Midday 1 · Night 1"),
+    ("Tab. Cetirizine 0-0-1", "Night 1"),
+    ("Syrup 5 ml twice a day", ""),
+    ("Tab. A on 1-2-2026", ""),
+])
+def test_dose_shorthand_is_read_by_code(written, when):
+    assert sarvam._medicine(written, "en-IN") == {"written": written, "when": when}
+
+
+def test_every_language_has_dose_times():
+    assert set(sarvam.DOSE_TIMES) == set(sarvam.LANGUAGES)
+    assert all(len(set(times)) == 3 for times in sarvam.DOSE_TIMES.values())
+
+
+@pytest.mark.parametrize("line, medicine", [
+    ("Tab. Paracetamol 500 mg", True), ("पैरासिटामोल 500 मि. ग्रा.", True), ("ORS, 1 packet in 1 litre of water", True),
+    ("Come back on 30 Dec at 10:30 AM", False), ("Patient: Ravi Kumar, 34", False), ("Phone 080-2-3-4", False),
+    ("Please bring a table", False)])
+def test_medicine_lines_are_spotted(line, medicine):
+    assert bool(sarvam.MEDICINE.search(line)) == medicine
+
+
+def test_garbled_papers_are_not_explained(client, calls, monkeypatch):
+    monkeypatch.setattr(sarvam, "CLEAR_ENOUGH", 0.95)
+    path = "/api/paper/" + "a" * 30 + "/hi-IN"
+    client.post(path, headers=HOME)
+    response = client.post(path, headers=HOME)
+    assert response.status_code == 502 and "sharper" in response.get_json()["error"]
+    assert not any(name == "chat" for name, _ in calls)
 
 
 def test_new_calls_need_our_own_page(client, calls):

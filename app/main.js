@@ -249,7 +249,17 @@ async function showPaper(file) {
     written.textContent = result.paper;
     all.append(summary, written);
     const care = document.createElement("small");
-    care.textContent = "This can be wrong. Check medicines, dates and amounts with a person.";
+    care.textContent = result.medicines.length
+      ? "Medicines are shown as written. Ask the doctor or pharmacist before you take them."
+      : "This can be wrong. Check dates and amounts with a person.";
+    const medicines = document.createElement("ul");
+    medicines.append(...result.medicines.map(({ written, when }) => {
+      const item = document.createElement("li");
+      item.textContent = written;
+      if (when) item.append(Object.assign(document.createElement("strong"), { textContent: when }));
+      return item;
+    }));
+    if (result.medicines.length) message.append(medicines);
     message.append(care, all);
     remember("signer", `(showed a paper) ${result.english}`);
   } catch (error) {

@@ -112,6 +112,9 @@ header label { margin-left: auto; color: var(--soft); }
 #log .paper { align-self: end; background: var(--raise); border: 1px solid var(--line); border-radius: 20px 20px 5px 20px; }
 #log .paper b { font-size: 21px; font-weight: 500; line-height: 1.4; }
 #log .paper img { display: block; width: 100%; max-height: 150px; object-fit: cover; object-position: top; border-radius: 12px; margin-bottom: 12px; }
+#log .paper ul { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+#log .paper ul li { max-width: none; padding: 10px 14px; border-radius: 12px; background: var(--night); font-size: 17px; animation: none; }
+#log .paper strong { display: block; margin-top: 3px; color: var(--sign); font-size: 20px; }
 #log .paper small { color: var(--soft); }
 #log .paper details { margin-top: 10px; font-size: 16px; color: var(--soft); }
 #log .paper summary { cursor: pointer; }
