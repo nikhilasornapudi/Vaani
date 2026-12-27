@@ -8,7 +8,7 @@ It knows over 300 ISL words from the start, so nobody has to train it.
 
 Built for the Sarvam Year-End Hackathon.
 
-[Watch the one-minute demo](https://vaani-sign.vercel.app/demo).
+[Watch the demo in 4K](https://vaani-sign.vercel.app/demo).
 
 ## The heart of it: Sarvam
 
@@ -153,7 +153,9 @@ first. Keep a record of scores in [results.md](results.md).
   MIT license.
 - **Demo video and sample clips:** the signing comes from the MIT-licensed Indian Sign Language
   Video Dataset, by way of Ishara. In the demo
-  video, the spoken reply is a recorded Sarvam voice.
+  video, two of those clips are joined and played to the live site as its
+  camera. The spoken reply is a recorded Sarvam voice, the prescription is made
+  up, and the sound was added afterwards from the same Sarvam voices.
 
 The licenses are next to the files, in `capture/vendor/` and
 `classifier/vendor/`.
