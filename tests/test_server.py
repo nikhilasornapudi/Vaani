@@ -22,8 +22,9 @@ def calls(monkeypatch):
         options = k["questions"]["pick"]["criteria"]
         likely = next((o for o in ("tea", "yes") if o in options), None)
         rest = 0.1 / max(1, len(options) - 1)
-        return SimpleNamespace(answers={"pick": SimpleNamespace(
-            probabilities={o: 0.9 if o == likely else rest for o in options})})
+        return SimpleNamespace(answers={
+            "pick": SimpleNamespace(probabilities={o: 0.9 if o == likely else rest for o in options}),
+            "also": SimpleNamespace(noul=0.9)})
 
     states = iter(["running", "completed"])
     blocks = [SimpleNamespace(text="<table><tr><td>Paracetamol</td><td>500 mg</td></tr></table>", reading_order=2),
@@ -177,7 +178,7 @@ def test_bad_guesses_are_refused(client, calls, body):
 def test_answers_come_from_the_ready_phrases(client, calls):
     response = client.post("/api/answers/hi-IN", headers=HOME, json={"conversation": TALK})
     found = response.get_json()["answers"]
-    assert found[0]["id"] == "yes" and all(a["id"] in sarvam.PHRASES for a in found)
+    assert [a["id"] for a in found] == ["yes", "no"]
     assert client.get(f"/api/speak/hi-IN/phrase/{found[0]['id']}").status_code == 200
 
 
@@ -188,6 +189,11 @@ def test_paper(client, calls):
     assert done["text"] == "अनुवाद" and done["english"]
     assert done["paper"] == "City Clinic\nParacetamol 500 mg"
     assert "Paracetamol 500 mg" in [k for n, k in calls if n == "chat"][-1]["messages"][1]["content"]
+
+
+def test_list_numbers_are_not_doses():
+    assert sarvam._bullets("1. Tab. Paracetamol 500 mg\n2) ORS\n10.30 AM\n1 tablet") == (
+        "- Tab. Paracetamol 500 mg\n- ORS\n10.30 AM\n1 tablet")
 
 
 def test_new_calls_need_our_own_page(client, calls):

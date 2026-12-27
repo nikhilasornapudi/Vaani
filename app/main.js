@@ -223,7 +223,7 @@ async function showPaper(file) {
   if (!file || readingPaper) return;
   readingPaper = true;
   $("paper").disabled = true;
-  const message = addMessage("paper", "Reading your paper…", []);
+  const message = addMessage("paper", "Sarvam is reading your photo…", []);
   message.classList.add("busy");
   try {
     const { blob, url } = await photograph(file);
@@ -299,6 +299,7 @@ function addWord(id, { taught = false, replaces = false } = {}) {
 
 const LOOK = 0.04; // anything less likely than this is noise
 const CLEAR = 0.6;
+const ALIKE = 0.5; // the conversation settles it only between signs that looked about as likely
 const PICK_MS = 7000;
 
 function settle() {
@@ -328,7 +329,8 @@ async function workOut(top) {
     // The signer picks.
   }
   if (unsure !== mine) return; // they have moved on
-  if (ranked[0].chance >= CLEAR) return addWord(ranked[0].id);
+  const looked = seen.find((w) => w.word === ranked[0].id).score;
+  if (ranked[0].chance >= CLEAR && looked >= ALIKE * seen[0].score) return addWord(ranked[0].id);
   mine.asked = true;
   mine.timer = setTimeout(() => { settle(); showState(); }, PICK_MS);
   $("maybe").replaceChildren(...ranked.slice(0, 3).map(({ id }) => {
