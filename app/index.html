@@ -6,17 +6,25 @@
 <meta name="theme-color" content="#0a1312">
 <title>Vaani: sign it, they hear it</title>
 <meta name="description" content="A two-way conversation between Indian Sign Language and spoken Indian languages.">
+<meta property="og:title" content="Vaani: sign it, they hear it">
+<meta property="og:description" content="A two-way conversation between Indian Sign Language and 11 spoken languages.">
+<meta property="og:image" content="https://vaani-sign.vercel.app/media/poster.jpg">
+<meta property="og:url" content="https://vaani-sign.vercel.app/">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/app/icon.svg">
+<link rel="apple-touch-icon" href="/app/icon-192.png">
+<link rel="manifest" href="/app/manifest.webmanifest">
 <link rel="stylesheet" href="/app/style.css">
 </head>
 <body class="talk">
 <header>
-  <a class="brand" href="/"><span lang="hi">वाणी</span> Vaani</a>
+  <a class="brand" href="/"><span lang="hi">वाणी</span><i> Vaani</i></a>
   <nav>
     <button class="plain" id="wordlist">Signs<span class="wide"> it knows</span></button>
     <a href="/record">Teach<span class="wide"> a sign</span></a>
     <a href="/demo">Demo</a>
   </nav>
+  <button class="alarm" id="sos" aria-haspopup="dialog"><span class="wide" data-t="emergency">Emergency</span><span class="narrow">SOS</span></button>
 </header>
 <main>
   <section class="stage" id="stage" aria-label="Signing camera">
@@ -24,18 +32,19 @@
     <canvas id="hands"></canvas>
     <canvas id="idle" aria-hidden="true"></canvas>
     <div class="hero" id="hero">
-      <h1>Sign it.<br>They hear&nbsp;it.</h1>
-      <p>Vaani speaks your Indian Sign Language aloud in 11 languages, and turns their reply into text.</p>
+      <h1><span data-t="hero1">Sign it.</span> <span data-t="hero2">They hear it.</span></h1>
+      <p data-t="about">Vaani speaks your Indian Sign Language aloud in 11 languages, and turns their reply into text.</p>
       <ol class="steps">
-        <li>Raise your hands and sign one word.</li>
-        <li>Wait for the word to appear, then sign the next.</li>
-        <li>Lower your hands. Vaani says it aloud.</li>
+        <li data-t="step1">Raise your hands and sign one word.</li>
+        <li data-t="step2">Wait for the word to appear, then sign the next.</li>
+        <li data-t="step3">Lower your hands. Check the sentence, and Vaani says it.</li>
       </ol>
       <div class="starts">
-        <button class="go" id="start">Start signing</button>
-        <button id="sample">Watch a sample</button>
+        <button class="go" id="start" data-t="start">Start signing</button>
+        <button id="sample" data-t="sample">Watch a sample</button>
       </div>
-      <p class="fine" id="note">Your video never leaves this device.</p>
+      <progress id="progress" max="1" value="0" aria-labelledby="note" hidden></progress>
+      <p class="fine" id="note" role="status" data-t="privacy">Your video never leaves this device.</p>
     </div>
     <p class="state" id="state" role="status" hidden></p>
     <figure class="guide" id="guide" hidden>
@@ -53,31 +62,43 @@
     <div class="lower">
       <div class="maybe" id="maybe" role="group" aria-label="Did you mean" hidden></div>
       <p id="caption" aria-hidden="true" hidden></p>
+      <div class="confirm" id="confirm" hidden>
+        <p id="sentence"></p>
+        <small id="meaning"></small>
+        <div class="starts">
+          <button id="cancel" data-t="cancel">Cancel</button>
+          <button class="go" id="sayNow" data-t="say">Say it</button>
+        </div>
+      </div>
       <div class="tray" id="tray" hidden>
         <div id="chips"></div>
-        <button class="plain" id="clear">Clear</button>
+        <button class="plain" id="clear" data-t="clear">Clear</button>
       </div>
     </div>
     <canvas id="wave" aria-hidden="true"></canvas>
   </section>
   <section class="chat" aria-label="Conversation">
     <div class="languages">
-      <label>They speak <select id="language"></select></label>
-      <label>I read <select id="read"></select></label>
+      <label><span data-t="theySpeak">They speak</span> <select id="language"></select></label>
+      <label><span data-t="iRead">I read</span> <select id="read"></select></label>
     </div>
     <ol id="log" aria-live="polite">
       <li class="empty">
-        <p>Your conversation will appear here.</p>
-        <p>Sign to the camera and lower your hands when you finish. Or tap a phrase below.</p>
+        <p data-t="empty1">Your conversation will appear here.</p>
+        <p data-t="empty2">Sign, type, or tap a phrase below.</p>
       </li>
     </ol>
     <div class="quick" id="quick" role="group" aria-label="Quick phrases"></div>
+    <form class="typing" id="typing">
+      <input id="typed" maxlength="200" autocomplete="off" enterkeyhint="send" data-t-hint="typeHere" placeholder="Type to speak" aria-label="Type to speak">
+      <button class="go" id="speakTyped" data-t="say">Say it</button>
+    </form>
     <div class="tools">
     <button class="mic" id="mic">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 0 0-7 0v5A3.5 3.5 0 0 0 12 15Zm6-3.500a6 6 0 0 1-12 0H4a8 8 0 0 0 7 7.900V22h2v-2.600a8 8 0 0 0 7-7.900Z"/></svg>
       <span id="micText">Tap to talk back</span>
     </button>
-    <button class="paper" id="paper" title="The photo is sent to Sarvam to be read">Show a paper</button>
+    <button class="paper" id="paper" data-t="paper" title="The photo is sent to Sarvam to be read">Show a paper</button>
     <input type="file" id="photo" accept="image/*" capture="environment" hidden>
     </div>
   </section>
@@ -87,6 +108,26 @@
   <input id="search" type="search" placeholder="Search signs" aria-label="Search signs">
   <p class="fine">Tap a word to hear it. Tap "how" to find videos of the sign on YouTube. You can also hold a thumbs up for yes or a thumbs down for no.</p>
   <div id="wordButtons"></div>
+</dialog>
+<dialog class="emergency" id="emergency" aria-labelledby="emergencyTitle">
+  <form method="dialog"><h2 id="emergencyTitle" data-t="emergency">Emergency</h2><button data-t="close">Close</button></form>
+  <div class="urgent">
+    <button class="alarm" id="deafCard" data-t="deafCard">Show "I am deaf"</button>
+    <a class="alarm" id="call" href="tel:112" data-t="call">Call 112</a>
+  </div>
+  <label><span data-t="theySpeak">They speak</span> <select id="emergencyLanguage"></select></label>
+  <p class="fine" data-t="tapPhrase">Tap one. Vaani says it and shows it in big words.</p>
+  <div class="lines" id="lines"></div>
+  <p class="fine" id="saved" data-t="saved" hidden>Saved on this device for use without internet.</p>
+</dialog>
+<dialog class="card" id="card" aria-labelledby="cardText">
+  <p id="cardText"></p>
+  <p class="own" id="cardOwn"></p>
+  <p class="fine" id="cardNote" role="status"></p>
+  <div class="starts">
+    <button id="cardClose" data-t="close">Close</button>
+    <button class="go" id="cardAgain" data-t="again">Say again</button>
+  </div>
 </dialog>
 <script type="module" src="/app/main.js"></script>
 </body>

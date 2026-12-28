@@ -178,3 +178,135 @@ dialog input { width: 100%; }
 .try { background: var(--sign); color: #1d1300; font-weight: 700; border-radius: 12px; padding: 10px 18px; }
 .try:hover { background: #ffc34d; color: #1d1300; }
 @media (max-width: 480px) { nav .wide { display: none; } }
+
+/* Emergency. Red is used for nothing else. */
+:root { --alarm: #d92d27; }
+.alarm { background: var(--alarm); border: 1px solid var(--alarm); color: #fff; font-weight: 700; border-radius: 12px; padding: 9px 18px; }
+.alarm:hover { background: #b9211c; color: #fff; }
+.narrow { display: none; }
+.brand i { font-style: normal; }
+.emergency { width: min(900px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); }
+.emergency h2 { font-size: 32px; }
+.emergency label { display: flex; align-items: center; gap: 12px; margin-top: 16px; color: var(--soft); }
+.emergency select { flex: 1; max-width: 280px; color: var(--text); }
+.urgent { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.urgent .alarm { display: grid; place-items: center; min-height: 64px; padding: 12px; font-size: 22px; text-align: center; line-height: 1.2; border-radius: 16px; }
+.lines { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.lines button { min-height: 68px; padding: 12px 16px; font-size: 20px; font-weight: 600; line-height: 1.25; text-align: left; border-radius: 16px; }
+.card { width: 100vw; height: 100dvh; max-width: none; max-height: none; border: 0; border-radius: 0; margin: 0; background: #fff; color: #111; padding: clamp(20px, 5vw, 64px); }
+.card[open] { display: flex; flex-direction: column; }
+.card p { margin: 0; }
+#cardText { margin-block: auto 16px; font-size: clamp(34px, 8.6vw, 104px); font-weight: 800; line-height: 1.18; overflow-wrap: anywhere; }
+.card .own { font-size: clamp(20px, 3vw, 34px); color: #444; }
+.card .fine { color: #8d1b16; font-weight: 600; font-size: 18px; margin-top: 12px; }
+.card .starts { margin-top: auto; padding-top: 20px; }
+.card .starts button { flex: 1; font-size: 21px; padding: 15px; }
+.card #cardClose { background: #fff; border-color: #888; color: #111; }
+
+/* The sentence, before it is spoken */
+.hero h1 span { display: block; }
+:lang(en) > body .hero h1 span { white-space: nowrap; }
+/* Other scripts are wider and taller. */
+html:not(:lang(en)) .hero h1 { font-size: clamp(28px, 3vw, 54px); line-height: 1.2; letter-spacing: 0; margin-bottom: 14px; }
+html:not(:lang(en)) .hero p { font-size: 18px; line-height: 1.4; }
+html:not(:lang(en)) .hero .fine { font-size: 15px; }
+html:not(:lang(en)) .tools button { padding-inline: 10px; font-size: 17px; }
+.mic svg { flex-shrink: 0; }
+.confirm { justify-self: start; max-width: 100%; padding: 16px 18px; border-radius: 20px; background: rgb(8 17 16 / .92); animation: rise .3s ease-out; }
+.confirm #sentence { margin: 0; font-size: clamp(25px, 3vw, 42px); line-height: 1.2; }
+.confirm small { display: block; margin-top: 4px; font-size: 18px; color: var(--soft); }
+.confirm .starts { margin-top: 14px; }
+.confirm button { font-size: 19px; padding: 11px 22px; }
+#sayNow { background: linear-gradient(var(--sign), var(--sign)) no-repeat 0 / 0 100% #c98500; animation: fill linear forwards; }
+@keyframes fill { to { background-size: 100% 100%; } }
+progress { display: block; width: 100%; height: 10px; margin-top: 18px; appearance: none; border: 0; border-radius: 5px; overflow: hidden; background: var(--line); }
+progress::-webkit-progress-bar { background: var(--line); }
+progress::-webkit-progress-value { background: var(--sign); transition: width .2s; }
+progress::-moz-progress-bar { background: var(--sign); }
+.typing { display: flex; gap: 10px; flex-shrink: 0; margin-bottom: 10px; }
+.typing input { flex: 1; min-width: 0; }
+.typing button { flex-shrink: 0; }
+/* Messages must be seen wherever the page is scrolled to. */
+.stage:not(.live) .state { position: fixed; z-index: 9; top: 70px; left: 50%; right: auto; width: max-content; max-width: calc(100vw - 32px); transform: translateX(-50%); background: #21403a; box-shadow: 0 6px 30px rgb(0 0 0 / .5); }
+
+@media (max-width: 480px) {
+  .narrow { display: inline; }
+  .alarm .wide { display: none; }
+  header { gap: 10px; flex-wrap: nowrap; }
+  nav { gap: 12px; }
+  header .alarm { padding: 7px 13px; }
+  #idle { opacity: .4; }
+  .tools > * { min-width: 0; }
+  .lines { grid-template-columns: 1fr 1fr; }
+  .lines button { font-size: 18px; padding: 10px 13px; }
+  .urgent .alarm { font-size: 19px; }
+  .emergency { padding: 16px; }
+}
+@media (max-width: 375px) {
+  .brand i { display: none; }
+  #idle { opacity: .22; }
+}
+/* The first screen grows with its words. */
+@media (max-width: 900px) and (orientation: portrait) {
+  .stage:not(.live) { height: auto; min-height: 78dvh; display: grid; align-items: end; }
+  .stage:not(.live) .hero { position: relative; inset: auto; margin: 22px 16px 26px 22px; padding-top: 90px; }
+}
+/* On a phone, the camera and the conversation share one screen. */
+@media (max-width: 900px) and (orientation: portrait) {
+  .talk.live { height: 100dvh; min-height: 0; overflow: hidden; }
+  .live main { grid-template-rows: 35dvh minmax(0, 1fr); }
+  .live .stage { height: auto; min-height: 0; }
+  .live header { padding-block: 5px; }
+  .live .chat { min-height: 0; padding: 10px 12px; }
+  .live .languages label { display: flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
+  .live .languages select { margin: 0; padding: 3px 4px; font-size: 15px; min-width: 0; flex: 1; width: 0; }
+  .live #log { margin: 6px 0; gap: 8px; }
+  .live #log b { font-size: 21px; }
+  .live #log .speak b { font-size: 25px; }
+  .live #log li { padding: 7px 14px; }
+  .live #log .empty p { margin: 0; font-size: 16px; }
+  .live .quick { padding-bottom: 6px; scrollbar-width: none; }
+  .live .quick button { padding: 6px 13px; }
+  .live .typing { margin-bottom: 8px; }
+  .live .mic { padding: 11px; }
+  .live .guide { width: 104px; bottom: 10px; right: 10px; }
+  .live .guide figcaption { padding: 5px 8px 7px; font-size: 13px; }
+  .live .state { top: 10px; left: 10px; font-size: 16px; }
+  .live .lower { left: 14px; right: 14px; bottom: 14px; gap: 10px; }
+  .live .confirm { padding: 11px 13px; }
+  .live .confirm small { font-size: 16px; }
+  .live .confirm .starts { margin-top: 9px; }
+  .live .confirm button { padding: 8px 16px; font-size: 18px; }
+  .live #chips button { font-size: 32px; }
+  .live #caption { font-size: 27px; }
+  .live .maybe button { font-size: 21px; padding: 7px 14px; }
+  .stage.live > #wave { height: 60px; }
+}
+/* A phone held sideways */
+@media (max-height: 500px) and (orientation: landscape) {
+  .talk { height: 100dvh; min-height: 0; }
+  .talk main { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: 0 12px 10px; gap: 12px; }
+  header { padding-block: 6px; }
+  .stage, .live .stage { height: auto; min-height: 0; }
+  .chat { min-height: 0; padding: 10px; }
+  .steps, .hero > p:not(.fine) { display: none; }
+  .hero { left: 20px; bottom: 16px; }
+  .hero h1 { font-size: 44px; margin-bottom: 14px; }
+  html:not(:lang(en)) .hero h1 { font-size: 22px; margin-bottom: 8px; }
+  html:not(:lang(en)) .hero .starts button { font-size: 15px; padding: 7px 12px; }
+  html:not(:lang(en)) .hero .fine { font-size: 13px; margin-top: 8px; }
+  .hero .starts button { font-size: 17px; padding: 10px 16px; }
+  .languages label { display: flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
+  .languages select { margin: 0; padding: 3px 4px; font-size: 15px; min-width: 0; flex: 1; width: 0; }
+  #log { margin: 6px 0; }
+  .quick { padding-bottom: 5px; scrollbar-width: none; }
+  .quick button { padding: 4px 12px; }
+  .typing { margin-bottom: 6px; }
+  .typing input, .typing button { padding-block: 5px; }
+  .mic, .tools .paper { padding: 8px; font-size: 17px; border-radius: 14px; }
+  .lower { bottom: 12px; left: 14px; right: 14px; }
+  .confirm #sentence { font-size: 23px; }
+  .confirm .starts { margin-top: 8px; }
+  .confirm button { padding: 7px 14px; }
+  #cardText { font-size: 40px; }
+}

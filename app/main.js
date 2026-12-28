@@ -1,16 +1,19 @@
 import { Segmenter, handsRaised } from "../capture/segmenter.js";
-import { Tracker, cameraMessage } from "../capture/tracker.js";
+import { Tracker, cameraMessage as otherMessage } from "../capture/tracker.js";
 import { predict } from "../classifier/classifier.js";
 import { Gestures } from "../classifier/gestures.js";
 import { WordReader, loadWords } from "../classifier/words.js";
 import { ownModel } from "../data/store.js";
 import { api, post } from "./api.js";
-import { listen, play, unlock } from "./audio.js";
+import { deviceVoice, hush, listen, play, unlock } from "./audio.js";
+import { download } from "./download.js";
 import { photograph } from "./photo.js";
 import { openingAnimation } from "./particles.js";
+import { config, phraseIn, phraseInEnglish, t, useLanguage } from "./text.js";
 
 const $ = (id) => document.getElementById(id);
 const PAUSE_MS = 650; // a rest this long after a sign means the sentence is finished
+const HOLD_MS = 1700; // how long the signer can read the sentence and cancel it
 const MAX_WORDS = 6;
 
 let words = []; // signs read but not spoken yet: {id, text, taught, at}
@@ -22,12 +25,17 @@ let level = 0;
 let notice = { text: "", until: 0 };
 let view = {}; // what the camera last saw
 let talk = []; // the conversation so far, which helps with unclear signs and answers: {who, said}
+let round = 0; // goes up when everything being said or heard is dropped
+let pending = null; // a sentence shown to the signer, about to be spoken
 let unsure = null; // an unclear sign being worked out
 let readingPaper = false;
 
 const live = () => $("stage").classList.contains("live");
 
 // ---- What the page says it is doing
+
+const problem = (error) => (error.offline ? t.offline : error.message);
+const cameraMessage = (error) => ({ NotAllowedError: t.camera, NotFoundError: t.nocamera }[error.name] ?? otherMessage(error));
 
 function notify(text) {
   notice = { text, until: performance.now() + 3500 };
@@ -38,13 +46,14 @@ function notify(text) {
 function showState() {
   let text = "";
   if (performance.now() < notice.until) text = notice.text;
-  else if (listening) text = listening === "on" ? "Listening to them…" : "Writing it down…";
-  else if (!live()) text = speaking ? "Speaking…" : "";
-  else if (view.pose === false) text = "Step back so I can see your head and shoulders.";
-  else if (unsure) text = unsure.asked ? "Did you mean one of these?" : "Working out that sign…";
-  else if (words.length) text = "Lower your hands and I'll say it.";
-  else if (view.up) text = "Watching…";
-  else text = speaking ? "Speaking. You can keep signing." : "Ready. Sign to me.";
+  else if (listening) text = listening === "on" ? t.listening : t.writing;
+  else if (!live()) text = speaking ? t.speaking : "";
+  else if (view.pose === false) text = t.back;
+  else if (unsure) text = unsure.asked ? t.maybe : t.watching;
+  else if (pending) text = t.check;
+  else if (words.length) text = t.lower;
+  else if (view.up) text = t.watching;
+  else text = speaking ? t.speaking : t.ready;
   if ($("state").textContent !== text) $("state").textContent = text;
   $("state").hidden = !text;
   const { classList } = $("stage");
@@ -53,7 +62,7 @@ function showState() {
   classList.toggle("signing", Boolean(view.up) && !speaking && !listening);
   $("mic").classList.toggle("on", listening === "on");
   $("mic").disabled = speaking || listening === "writing";
-  $("micText").textContent = listening === "on" ? "Listening. Tap to finish" : "Tap to talk back";
+  $("micText").textContent = listening === "on" ? t.finish : t.talk;
 }
 
 const setLevel = (value) => {
@@ -78,14 +87,17 @@ function addMessage(side, text, notes, again) {
   if (again) {
     const button = document.createElement("button");
     button.className = "again";
-    button.textContent = "Say again";
+    button.textContent = t.again;
     button.onclick = again;
     item.append(button);
   }
   $("log").append(item);
-  $("log").scrollTop = $("log").scrollHeight;
+  showNewest(item);
   return item;
 }
+
+// Scroll to the newest message, or to its first line if it is taller than the space.
+const showNewest = (item) => { $("log").scrollTop = item.offsetTop - $("log").offsetTop - Math.max(0, $("log").clientHeight - item.offsetHeight); };
 
 function remember(who, said) {
   talk = [...talk, { who, said }].slice(-6);
@@ -94,9 +106,16 @@ function remember(who, said) {
 // Speech is fetched once, and as early as possible, so it is ready when it is needed.
 const fetched = new Map();
 function fetchSpeech(path) {
-  const url = `/api/speak/${$("language").value}/${path}`;
+  const language = $("language").value;
+  const url = `/api/speak/${language}/${path}`;
   if (!fetched.has(url)) {
-    const speech = api(url);
+    const id = path.match(/^phrase\/(.+)/)?.[1];
+    const speech = api(url).catch((error) => {
+      if (!id) throw error;
+      // The words of a ready phrase are on the page, so they can always be shown.
+      fetched.delete(url);
+      return { text: phraseIn(id, language), english: phraseInEnglish(id), language };
+    });
     speech.catch(() => fetched.delete(url));
     fetched.set(url, speech);
   }
@@ -124,12 +143,14 @@ function caption(text, seconds) {
 
 async function speakLines() {
   if (speaking || listening) return;
+  const mine = round;
   speaking = true;
   showState();
-  while (lines.length) {
+  while (mine === round && lines.length) {
     const { speech, signed, again } = lines.shift();
     try {
-      const { text, english, audio } = await speech;
+      const { text, english, audio, language } = await speech;
+      if (mine !== round) return;
       const repeat = () => {
         lines.push({ speech, again: true });
         speakLines();
@@ -139,20 +160,72 @@ async function speakLines() {
         document.querySelector("#log .answers")?.remove();
         remember("signer", english);
       }
-      await play(audio, setLevel, (seconds) => caption(text, seconds));
+      if (audio) await play(audio, setLevel, (seconds) => caption(text, seconds));
+      else await (deviceVoice(text, language) ?? showSilently(text, english));
     } catch (error) {
-      notify(error.message);
+      if (mine === round) notify(problem(error));
     }
   }
+  if (mine !== round) return;
   speaking = false;
   showState();
+}
+
+// Drop whatever is being said, fetched or heard. Nothing may hold up an emergency.
+function silence() {
+  round += 1;
+  microphone?.stop();
+  microphone = null;
+  lines = [];
+  speaking = false;
+  listening = "";
+  hush();
+  $("caption").hidden = true;
+  forget();
 }
 
 const pathFor = (signs) => (signs.length === 1 && signs[0].taught
   ? `phrase/${signs[0].id}`
   : `signs/${signs.map((w) => encodeURIComponent(w.id)).join("~")}`);
 
+// Show the sentence before it is spoken, so a wrong reading is never said aloud
+// without a chance to stop it. The voice is fetched meanwhile, so little time is lost.
+function askFirst() {
+  drop();
+  const mine = pending = {};
+  showState();
+  const show = ({ text, english } = {}) => {
+    if (pending !== mine) return;
+    // The signer is the one checking, so the words they can read come first.
+    const own = $("read").value === "en-IN" ? [english, text] : [text, english];
+    $("sentence").textContent = own[0] ?? words.map((w) => w.text).join(" · ");
+    $("meaning").textContent = own[1] !== own[0] ? own[1] ?? "" : "";
+    $("sayNow").style.animationDuration = `${HOLD_MS}ms`;
+    $("tray").hidden = true;
+    $("caption").hidden = true;
+    $("confirm").hidden = false;
+    mine.timer = setTimeout(saySigns, HOLD_MS);
+  };
+  fetchSpeech(pathFor(words)).then(show, () => show());
+}
+
+function drop() {
+  clearTimeout(pending?.timer);
+  pending = null;
+  $("confirm").hidden = true;
+}
+
+function forget() {
+  drop();
+  settle();
+  words = [];
+  showWords();
+  reader?.reset();
+  showState();
+}
+
 function saySigns() {
+  drop();
   const signs = words;
   words = [];
   showWords();
@@ -162,32 +235,36 @@ function saySigns() {
 async function talkBack() {
   if (microphone) return microphone.stop();
   if (speaking || listening) return;
-  words = [];
-  settle();
-  showWords();
-  reader?.reset();
+  const mine = round;
+  forget();
   listening = "on";
   showState();
   try {
-    microphone = await listen(setLevel);
-    const { blob, heard } = await microphone.done;
+    const opened = await listen(setLevel);
+    if (mine !== round) return opened.stop();
+    microphone = opened;
+    const { blob, heard } = await opened.done;
+    if (mine !== round) return;
     microphone = null;
-    if (!heard) return notify("I didn't hear anything. Try again.");
+    if (!heard) return notify(t.unheard);
     listening = "writing";
     showState();
     const { text, translation } = await api(`/api/reply/${$("language").value}/${$("read").value}`, {
       method: "POST", headers: { "Content-Type": blob.type }, body: blob,
     });
-    if (!text) return notify("I didn't catch that. Try again.");
+    if (mine !== round) return;
+    if (!text) return notify(t.unheard);
     remember("hearing", text);
     offerAnswers(addMessage("speak", translation || text, [translation && text]));
   } catch (error) {
-    notify(error.name === "NotAllowedError" ? "Allow microphone access so they can talk back." : error.message);
+    if (mine === round) notify(["NotAllowedError", "NotFoundError"].includes(error.name) ? t.mic : problem(error));
   } finally {
-    microphone = null;
-    listening = "";
-    showState();
-    speakLines();
+    if (mine === round) {
+      microphone = null;
+      listening = "";
+      showState();
+      speakLines();
+    }
   }
 }
 
@@ -223,7 +300,7 @@ async function showPaper(file) {
   if (!file || readingPaper) return;
   readingPaper = true;
   $("paper").disabled = true;
-  const message = addMessage("paper", "Sarvam is reading your photo…", []);
+  const message = addMessage("paper", t.reading, []);
   message.classList.add("busy");
   try {
     const { blob, url } = await photograph(file);
@@ -244,18 +321,17 @@ async function showPaper(file) {
     message.querySelector("b").textContent = result.text;
     const all = document.createElement("details");
     const summary = document.createElement("summary");
-    summary.textContent = "What is written on it";
+    summary.textContent = t.written;
     const written = document.createElement("p");
     written.textContent = result.paper;
     all.append(summary, written);
     const care = document.createElement("small");
     care.textContent = result.medicines.length
-      ? "Medicines are shown as written. Ask the doctor or pharmacist before you take them."
-      : "This can be wrong. Check dates and amounts with a person.";
+      ? t.medicines : t.care;
     const medicines = document.createElement("ul");
     medicines.append(...result.medicines.map(({ written, when }) => {
       const item = document.createElement("li");
-      item.textContent = written;
+      item.textContent = written.replace(/(\d)-(?=\d)/g, "$1\u2060-\u2060"); // never split 1-0-1 over two lines
       if (when) item.append(Object.assign(document.createElement("strong"), { textContent: when }));
       return item;
     }));
@@ -263,12 +339,12 @@ async function showPaper(file) {
     message.append(care, all);
     remember("signer", `(showed a paper) ${result.english}`);
   } catch (error) {
-    message.querySelector("b").textContent = error.message;
+    message.querySelector("b").textContent = problem(error);
   } finally {
     message.classList.remove("busy");
     readingPaper = false;
     $("paper").disabled = false;
-    $("log").scrollTop = $("log").scrollHeight;
+    showNewest(message);
   }
 }
 
@@ -293,6 +369,8 @@ function showWords() {
 
 function addWord(id, { taught = false, replaces = false } = {}) {
   if (listening || !vocabulary[id]) return;
+  if (pending && !replaces) saySigns(); // they went on to the next sentence
+  drop();
   if (replaces) words.pop();
   if (words.at(-1)?.id === id || words.length >= MAX_WORDS) return;
   words.push({ id, text: vocabulary[id], taught, at: performance.now() });
@@ -322,7 +400,7 @@ async function workOut(top) {
   const seen = top.filter((w) => w.score >= LOOK && vocabulary[w.word] && w.word !== words.at(-1)?.id).slice(0, 5);
   if (listening || words.length >= MAX_WORDS) return;
   if (seen.length < 2) {
-    if (!words.length && !speaking) notify("I missed that sign. Try it again, a little slower.");
+    if (!words.length && !speaking) notify(t.missed);
     return;
   }
   settle();
@@ -372,7 +450,7 @@ function onFrame(frame, wordInput) {
   if (gesture && !(last && last.at > (reader.start ?? Infinity))) {
     reader.skip();
     addWord(gesture);
-    if (words.length === 1) saySigns(); // a yes or no needs no waiting
+    if (words.length === 1) askFirst(); // a yes or no needs no waiting
   }
   reader.push(frame.t, wordInput, up).catch((error) => notify(`Sign reading stopped: ${error.message}`));
 
@@ -382,10 +460,10 @@ function onFrame(frame, wordInput) {
   }
   if (!reader.resting) restedAt = null;
   else restedAt ??= frame.t;
-  if (!words.length || restedAt === null || unsure) return;
+  if (!words.length || restedAt === null || unsure || pending) return;
   const rested = frame.t - Math.max(restedAt, words.at(-1).at);
   if (rested > 150) fetchSpeech(pathFor(words));
-  if (rested > PAUSE_MS) saySigns();
+  if (rested > PAUSE_MS) askFirst();
 }
 
 // ---- Ribbons of sound along the bottom of the stage
@@ -430,21 +508,24 @@ requestAnimationFrame(drawWave);
 
 async function begin(clip) {
   const button = clip ? $("sample") : $("start");
-  const label = button.textContent;
   $("start").disabled = $("sample").disabled = true;
-  button.textContent = "Getting ready…";
-  $("note").textContent = "The first start downloads the sign model, so give it a moment.";
+  button.textContent = t.loading;
+  $("note").textContent = t.once;
+  $("progress").hidden = false;
   unlock();
   try {
     tracker = new Tracker({
       video: $("video"), canvas: $("hands"), onFrame, onError: (error) => notify(`Hand tracking stopped: ${error.message}`),
     });
-    const [ask] = await Promise.all([loadWords(), tracker.start(clip)]);
+    const models = download((part) => { $("progress").value = part; });
+    const [ask] = await Promise.all([models.then(loadWords), tracker.start(clip, models)]);
     reader = new WordReader(ask, {
       onWord: (word, replaces) => addWord(word, { replaces }),
       onMiss: workOut,
     });
     $("stage").classList.add("live");
+    document.body.classList.add("live");
+    scrollTo(0, 0);
     $("hero").inert = true;
     setTimeout(stopIdle, 900); // after it has faded out
     if (clip) await $("video").play();
@@ -452,7 +533,8 @@ async function begin(clip) {
     showState();
   } catch (error) {
     $("start").disabled = $("sample").disabled = false;
-    button.textContent = clip ? label : "Try again";
+    button.textContent = clip ? t.sample : t.retry;
+    $("progress").hidden = true;
     $("note").textContent = cameraMessage(error);
   }
 }
@@ -466,7 +548,12 @@ $("start").onclick = () => begin();
 $("sample").onclick = () => begin("/media/sample.mp4");
 $("video").onended = () => {
   settle();
-  $("after").hidden = false;
+  // Let the last sentence be said first.
+  const wait = setInterval(() => {
+    if (pending || speaking || words.length) return;
+    clearInterval(wait);
+    $("after").hidden = false;
+  }, 300);
 };
 $("replay").onclick = () => {
   $("after").hidden = true;
@@ -487,12 +574,18 @@ $("photo").onchange = () => {
   showPaper($("photo").files[0]);
   $("photo").value = "";
 };
-$("clear").onclick = () => {
-  words = [];
-  settle();
-  showWords();
-  reader.reset();
-  showState();
+$("clear").onclick = $("cancel").onclick = forget;
+$("sayNow").onclick = saySigns;
+$("typing").onsubmit = (event) => {
+  event.preventDefault();
+  const text = $("typed").value.trim();
+  if (!text) return;
+  unlock();
+  const speech = post(`/api/type/${$("language").value}/${$("read").value}`, { text });
+  speech.catch(() => { $("typed").value ||= text; }); // so it need not be typed again
+  $("typed").value = "";
+  lines.push({ speech });
+  speakLines();
 };
 $("mic").onclick = talkBack;
 $("wordlist").onclick = () => $("words").showModal();
@@ -501,22 +594,106 @@ $("search").oninput = () => {
   for (const item of $("wordButtons").children) item.hidden = !item.firstChild.textContent.toLowerCase().includes(query);
 };
 
-const [config, wordTexts, features, model] = await Promise.all([
-  api("/data/phrases.json"), api("/data/words.json"), api("/api/config"),
-  api("/classifier/vendor/ishara/isl_meta.json"),
+// ---- Emergency. One tap says a line and fills the screen with it, so it still
+// works for someone who cannot hear the phone, and without internet.
+
+let shown = "";
+
+function showCard(id) {
+  shown = id;
+  const own = phraseIn(id, $("read").value);
+  $("cardText").textContent = phraseIn(id, $("language").value);
+  $("cardText").lang = $("language").value;
+  $("cardOwn").textContent = own === $("cardText").textContent ? "" : own;
+  $("cardNote").textContent = "";
+  if (!$("card").open) $("card").showModal();
+  sayUrgently(id);
+}
+
+function sayUrgently(id) {
+  unlock();
+  silence();
+  say(`phrase/${id}`);
+}
+
+// No voice could be fetched and the device has none, so the words must do.
+function showSilently(text, english) {
+  if (!$("card").open) {
+    shown = "";
+    $("cardText").textContent = text;
+    $("cardOwn").textContent = english === text ? "" : english;
+    $("card").showModal();
+  }
+  $("cardAgain").hidden = !shown;
+  $("cardNote").textContent = t.silent;
+}
+
+// Keep the voices for the ready phrases, the urgent ones first.
+let saving = "";
+async function saveVoices() {
+  const language = saving = $("language").value;
+  $("saved").hidden = true;
+  if (!navigator.serviceWorker) return;
+  await navigator.serviceWorker.ready;
+  const light = navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType ?? "");
+  let kept = 0;
+  for (const { id } of light ? config.emergency : [...config.emergency, ...config.phrases]) {
+    if (saving !== language) return; // they chose another language
+    const response = await fetch(`/api/speak/${language}/phrase/${id}`).catch(() => null);
+    if (response?.ok) kept += 1;
+    if (kept === config.emergency.length) $("saved").hidden = false;
+  }
+}
+
+$("sos").onclick = () => $("emergency").showModal();
+$("deafCard").onclick = () => showCard("em_deaf");
+$("cardClose").onclick = () => $("card").close();
+$("card").onclose = () => {
+  silence();
+  $("cardAgain").hidden = false;
+};
+$("cardAgain").onclick = () => sayUrgently(shown);
+
+const [wordTexts, features, model] = await Promise.all([
+  api("/data/words.json"), api("/api/config"), api("/classifier/vendor/ishara/isl_meta.json"),
 ]);
 vocabulary = wordTexts;
 for (const [id, fallback] of [["language", "hi-IN"], ["read", "en-IN"]]) {
   for (const [code, name] of Object.entries(config.languages)) $(id).add(new Option(name, code));
   $(id).value = localStorage.getItem(id) || fallback;
-  $(id).onchange = () => localStorage.setItem(id, $(id).value);
 }
-$("quick").replaceChildren(...config.phrases.map((phrase) => {
-  const button = document.createElement("button");
-  button.textContent = phrase.label;
-  button.onclick = () => say(`phrase/${phrase.id}`);
-  return button;
-}));
+
+function showLanguage() {
+  const read = $("read").value;
+  useLanguage(read);
+  $("quick").replaceChildren(...config.phrases.map(({ id, label }) => {
+    const button = document.createElement("button");
+    button.textContent = read === "en-IN" ? label : phraseIn(id, read);
+    button.onclick = () => say(`phrase/${id}`);
+    return button;
+  }));
+  $("lines").replaceChildren(...config.emergency.filter(({ id }) => id !== "em_deaf").map(({ id }) => {
+    const button = document.createElement("button");
+    button.textContent = phraseIn(id, read);
+    button.onclick = () => showCard(id);
+    return button;
+  }));
+  showState();
+}
+
+$("emergencyLanguage").replaceChildren(...[...$("language").options].map((o) => new Option(o.text, o.value)));
+$("emergencyLanguage").value = $("language").value;
+$("read").onchange = () => {
+  localStorage.setItem("read", $("read").value);
+  showLanguage();
+};
+$("language").onchange = $("emergencyLanguage").onchange = ({ target }) => {
+  $("language").value = $("emergencyLanguage").value = target.value;
+  localStorage.setItem("language", target.value);
+  drop();
+  saveVoices();
+};
+showLanguage();
 $("wordButtons").replaceChildren(...Object.entries(vocabulary).filter(([id]) => model.classes.includes(id)).map(([id, text]) => {
   const button = document.createElement("button");
   button.textContent = text;
@@ -534,6 +711,10 @@ $("wordButtons").replaceChildren(...Object.entries(vocabulary).filter(([id]) => 
   item.append(button, how);
   return item;
 }));
-$("mic").hidden = $("paper").hidden = !features.replies;
+$("mic").hidden = $("paper").hidden = $("typing").hidden = !features.replies;
 if (!features.speech) notify("Speech is not set up on this site yet.");
 taughtModel = await ownModel();
+
+if (features.speech) {
+  navigator.serviceWorker?.register("/sw.js").then(saveVoices).catch(() => {}); // only needed without internet
+}

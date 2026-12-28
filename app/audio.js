@@ -20,6 +20,26 @@ function meter(source) {
   return { analyser, level };
 }
 
+let playingNow = null;
+
+// Stop what is being said, so something more urgent can be.
+export function hush() {
+  playingNow?.stop();
+  playingNow = null;
+  globalThis.speechSynthesis?.cancel();
+}
+
+// Without internet, the phone or computer may have a voice of its own.
+export function deviceVoice(text, language) {
+  const voice = globalThis.speechSynthesis?.getVoices().find((v) => v.localService && v.lang.replace("_", "-").startsWith(language.slice(0, 2)));
+  if (!voice) return null;
+  return new Promise((resolve) => {
+    const line = Object.assign(new SpeechSynthesisUtterance(text), { voice, lang: voice.lang, rate: 0.9 });
+    line.onend = line.onerror = resolve;
+    speechSynthesis.speak(line);
+  });
+}
+
 // Play base64 audio. Resolves when it ends.
 export async function play(base64, onLevel, onStart = () => {}) {
   await unlock();
@@ -36,6 +56,7 @@ export async function play(base64, onLevel, onStart = () => {}) {
   };
   return new Promise((resolve) => {
     source.onended = () => { playing = false; resolve(); };
+    playingNow = source;
     source.start();
     onStart(source.buffer.duration);
     tick();
