@@ -15,6 +15,7 @@ export class HandPainter {
     this.context = canvas.getContext("2d");
     this.hands = {}; // by side: {at, goal, seen, trails}
     this.sparks = [];
+    this.glow = this.shown = 1; // set glow to 0 to hide the hands
   }
 
   start(width, height) {
@@ -62,6 +63,7 @@ export class HandPainter {
     c.lineCap = c.lineJoin = "round";
     c.globalCompositeOperation = "lighter";
     const unit = width / 260;
+    this.shown += (this.glow - this.shown) * (1 - Math.exp(-step / 120));
     for (const [side, hand] of Object.entries(this.hands)) {
       const lost = now - hand.seen;
       if (lost > LOST_MS + TRAIL_MS) {
@@ -76,7 +78,7 @@ export class HandPainter {
       if (lost < LOST_MS) hand.trails.push({ now, dots: Object.keys(TIPS).map((i) => [...hand.at[i]]) });
       while (hand.trails.length && now - hand.trails[0].now > TRAIL_MS) hand.trails.shift();
       this.ribbons(hand.trails, now, unit);
-      c.globalAlpha = Math.max(0, 1 - lost / LOST_MS / 2);
+      c.globalAlpha = Math.max(0, 1 - lost / LOST_MS / 2) * this.shown;
       this.skeleton(hand.at, unit);
       c.globalAlpha = 1;
     }
@@ -99,7 +101,7 @@ export class HandPainter {
     Object.values(TIPS).forEach((color, finger) => {
       for (let i = 1; i < trails.length; i++) {
         const life = 1 - (now - trails[i].now) / TRAIL_MS;
-        this.context.strokeStyle = `rgba(${color},${life * 0.55})`;
+        this.context.strokeStyle = `rgba(${color},${life * 0.55 * this.shown})`;
         this.context.lineWidth = unit * 3.4 * life;
         this.context.beginPath();
         this.context.moveTo(...trails[i - 1].dots[finger]);

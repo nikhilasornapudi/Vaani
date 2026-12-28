@@ -1,4 +1,4 @@
-import { Segmenter, handsRaised } from "../capture/segmenter.js";
+import { HandsUp, Segmenter } from "../capture/segmenter.js";
 import { Tracker, cameraMessage as otherMessage } from "../capture/tracker.js";
 import { predict } from "../classifier/classifier.js";
 import { Gestures } from "../classifier/gestures.js";
@@ -13,6 +13,7 @@ import { config, phraseIn, phraseInEnglish, t, useLanguage } from "./text.js";
 
 const $ = (id) => document.getElementById(id);
 const PAUSE_MS = 650; // a rest this long after a sign means the sentence is finished
+const BODY_MS = 700; // the body may be lost this long before we ask them to step back
 const HOLD_MS = 1700; // how long the signer can read the sentence and cancel it
 const MAX_WORDS = 6;
 
@@ -200,13 +201,23 @@ function askFirst() {
     const own = $("read").value === "en-IN" ? [english, text] : [text, english];
     $("sentence").textContent = own[0] ?? words.map((w) => w.text).join(" · ");
     $("meaning").textContent = own[1] !== own[0] ? own[1] ?? "" : "";
-    $("sayNow").style.animationDuration = `${HOLD_MS}ms`;
     $("tray").hidden = true;
     $("caption").hidden = true;
     $("confirm").hidden = false;
-    mine.timer = setTimeout(saySigns, HOLD_MS);
+    mine.shown = true;
+    countDown(true);
   };
   fetchSpeech(pathFor(words)).then(show, () => show());
+}
+
+// The countdown waits while the hands move: they may be adding a word, or reaching
+// for a button.
+function countDown(on) {
+  if (!pending?.shown || pending.counting === on) return;
+  pending.counting = on;
+  clearTimeout(pending.timer);
+  if (on) pending.timer = setTimeout(saySigns, HOLD_MS);
+  $("sayNow").style.animation = on ? `fill ${HOLD_MS}ms linear forwards` : "none";
 }
 
 function drop() {
@@ -369,8 +380,7 @@ function showWords() {
 
 function addWord(id, { taught = false, replaces = false } = {}) {
   if (listening || !vocabulary[id]) return;
-  if (pending && !replaces) saySigns(); // they went on to the next sentence
-  drop();
+  drop(); // a sentence that was about to be spoken goes on with this word
   if (replaces) words.pop();
   if (words.at(-1)?.id === id || words.length >= MAX_WORDS) return;
   words.push({ id, text: vocabulary[id], taught, at: performance.now() });
@@ -442,10 +452,13 @@ function readTaught(frames) {
 
 function onFrame(frame, wordInput) {
   if (listening || !reader) return;
-  const up = handsRaised(frame);
+  const up = hands.push(frame);
+  tracker.painter.glow = up ? 1 : 0; // resting hands are left alone
+  if (frame.pose) bodySeen = frame.t;
+  const pose = frame.t - bodySeen < BODY_MS;
   const last = words.at(-1);
   segmenter.push(frame);
-  const gesture = gestures.push(frame);
+  const gesture = gestures.push(up ? frame : { t: frame.t, hands: [] }); // a resting fist is not a thumbs down
   // The end of a sign can look like a thumb, so a thumb counts only if nothing was read yet.
   if (gesture && !(last && last.at > (reader.start ?? Infinity))) {
     reader.skip();
@@ -454,12 +467,13 @@ function onFrame(frame, wordInput) {
   }
   reader.push(frame.t, wordInput, up).catch((error) => notify(`Sign reading stopped: ${error.message}`));
 
-  if (view.up !== up || view.pose !== Boolean(frame.pose)) {
-    Object.assign(view, { up, pose: Boolean(frame.pose) });
+  if (view.up !== up || view.pose !== pose) {
+    Object.assign(view, { up, pose });
     showState();
   }
   if (!reader.resting) restedAt = null;
   else restedAt ??= frame.t;
+  countDown(reader.resting);
   if (!words.length || restedAt === null || unsure || pending) return;
   const rested = frame.t - Math.max(restedAt, words.at(-1).at);
   if (rested > 150) fetchSpeech(pathFor(words));
@@ -498,6 +512,8 @@ function drawWave(now) {
 
 const segmenter = new Segmenter(readTaught);
 const gestures = new Gestures();
+const hands = new HandsUp();
+let bodySeen = 0;
 let reader = null;
 let tracker = null;
 let restedAt = null; // when the hands came to rest
