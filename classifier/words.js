@@ -17,6 +17,7 @@ const STILL_MS = 800;
 const STILL = 0.12; // shoulder widths the wrists may drift while resting
 const REST_MS = 250;
 const REST = "still"; // the model's word for someone who is not signing
+const SURE_OF_REST = 0.5;
 
 // Runs the model in a worker, so reading never holds up the picture.
 export function loadWords(models) {
@@ -133,8 +134,9 @@ export class WordReader {
     const needed = said.length ? SURE_TO_CHANGE : SURE_AT_END;
     if (answer?.score >= needed && answer.word !== (said[0] ?? held)) {
       this.onWord(answer.word, said.length > 0);
-    } else if (!said.length && !held && active - start > 1100) {
-      this.onMiss((whole?.top ?? []).filter((w) => w.word !== REST));
+    } else if (whole && !(whole.word === REST && whole.score >= SURE_OF_REST) && !said.length && !held && active - start > 1100) {
+      // Only for a real try: a fidget is not a sign that was missed.
+      this.onMiss((whole.top ?? []).filter((w) => w.word !== REST));
     }
   }
 }

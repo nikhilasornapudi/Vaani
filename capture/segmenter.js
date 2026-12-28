@@ -6,12 +6,34 @@ const END_MS = 450;
 const MAX_MS = 4000;
 const MIN_MS = 300;
 
-export function handsRaised(frame) {
+// How far below the shoulders a hand counts as raised, in shoulder widths. Hands
+// at rest hang at about 1.4 to 1.6.
+const RAISED = 1.28;
+const LOWERED = 1.35;
+const RAISE_MS = 100;
+const LOWER_MS = 350;
+
+export function handsRaised(frame, level = RAISED) {
   if (!frame.pose || !frame.hands.length) return false;
   const [left, right] = [frame.pose[3], frame.pose[4]];
   const shoulderY = (left[1] + right[1]) / 2;
   const width = Math.hypot(left[0] - right[0], left[1] - right[1]);
-  return frame.hands.some((hand) => hand[0][1] < shoulderY + 1.5 * width);
+  return frame.hands.some((hand) => hand[0][1] < shoulderY + level * width);
+}
+
+// The same, but steady: it changes only when the hands have clearly moved up or
+// down for a moment, so a hand near the line or lost for a frame changes nothing.
+export class HandsUp {
+  up = false;
+
+  push(frame) {
+    if (handsRaised(frame, this.up ? LOWERED : RAISED) === this.up) this.since = null;
+    else if (frame.t - (this.since ??= frame.t) >= (this.up ? LOWER_MS : RAISE_MS)) {
+      this.up = !this.up;
+      this.since = null;
+    }
+    return this.up;
+  }
 }
 
 export class Segmenter {

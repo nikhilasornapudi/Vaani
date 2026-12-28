@@ -210,7 +210,7 @@ def test_paper(client, calls):
     job = client.post("/api/paper", headers=HOME, data=b"photo", content_type="image/jpeg").get_json()["job"]
     assert client.post(f"/api/paper/{job}/hi-IN", headers=HOME).get_json() == {"reading": True}
     done = client.post(f"/api/paper/{job}/hi-IN", headers=HOME).get_json()
-    assert done["text"] == "अनुवाद" and done["english"]
+    assert done["text"] == "अनुवाद" and done["english"].endswith(" The medicines are listed below.")
     assert done["paper"] == "City Clinic\nParacetamol 500 mg"
     assert done["medicines"] == [{"written": "Paracetamol 500 mg", "when": ""}]
     # No model is ever asked to explain or translate a medicine.

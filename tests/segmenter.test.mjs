@@ -1,7 +1,7 @@
 // Run with: node --test tests/segmenter.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Segmenter } from "../capture/segmenter.js";
+import { HandsUp, Segmenter } from "../capture/segmenter.js";
 
 const pose = Array.from({ length: 9 }, () => [0.5, 0.5, 0]);
 pose[3] = [0.7, 0.5, 0];
@@ -28,4 +28,27 @@ test("hands resting low are ignored", () => {
 });
 test("hands held up give one sign until lowered", () => {
   assert.equal(run((t) => (t < 9000 ? 0.4 : null), 10000).length, 1);
+});
+test("hands resting near the line never flicker between up and down", () => {
+  // Measured from a person standing still: 1.45 to 1.53 shoulder widths below the shoulders.
+  for (const rest of [1.18, 1.3, 1.45, 1.5]) {
+    const hands = new HandsUp();
+    let changes = 0;
+    let last = false;
+    for (let t = 0, i = 0; t < 10000; t += 33, i++) {
+      const lost = i % 7 === 0;
+      const up = hands.push(frame(t, lost ? null : 0.5 + 0.3 * (rest + (i % 2 ? 0.04 : -0.04))));
+      if (up !== last) changes++;
+      last = up;
+    }
+    assert.ok(changes <= 1, `${changes} changes at ${rest}`);
+    if (rest > 1.35) assert.equal(last, false);
+  }
+});
+test("raising and lowering the hands is noticed quickly", () => {
+  const hands = new HandsUp();
+  const changes = [];
+  for (let t = 0; t < 4000; t += 33) if (hands.push(frame(t, t > 1000 && t < 2500 ? 0.4 : 0.98)) !== (changes.length % 2 === 1)) changes.push(t);
+  assert.equal(changes.length, 2);
+  assert.ok(changes[0] < 1200 && changes[1] < 2950);
 });

@@ -32,7 +32,7 @@ test("a steady answer counts once", async () => {
 });
 test("unsure answers and rest do not count", async () => {
   assert.deepEqual(await run(says("hello", 0.4)), ["missed"]);
-  assert.deepEqual(await run(says("still")), ["missed"]);
+  assert.deepEqual(await run(says("still")), []);
   assert.deepEqual(await run(says("hello"), { signing: () => false, up: () => true }), []);
 });
 test("an unclear sign passes on what it looked like, without rest", async () => {
