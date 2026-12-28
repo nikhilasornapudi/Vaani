@@ -60,6 +60,11 @@ test("a held sign counts once, and again after the hands were down", async () =>
   assert.deepEqual(await run(says("tea"), { signing, up: () => true }), ["tea"]);
   assert.deepEqual(await run(says("tea"), { signing }), ["tea", "tea"]);
 });
+test("lowering the hands after a held sign does not repeat it", async () => {
+  // Sign, hold still, then lower the hands: they count as down before the movement ends.
+  const signing = (t) => (t > 500 && t < 2500) || (t > 4000 && t < 5500);
+  assert.deepEqual(await run(says("tea"), { signing, up: (t) => t > 500 && t < 4600 }), ["tea"]);
+});
 test("every word and phrase can be spoken", () => {
   const words = read("../data/words.json");
   for (const id of read("../classifier/vendor/ishara/isl_meta.json").classes) if (id !== "still") assert.ok(words[id], id);

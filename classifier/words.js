@@ -96,7 +96,7 @@ export class WordReader {
     if (up && moving) {
       this.active = t;
       if (this.skipping) return;
-      if (this.start === null) Object.assign(this, { start: t - 300, from: t - 300, asked: 0, guess: null, said: [] });
+      if (this.start === null) Object.assign(this, { start: t - 300, from: t - 300, asked: 0, guess: null, said: [], before: this.held });
     } else if (t - this.active > REST_MS) {
       this.skipping = false;
       if (this.start !== null) await this.finish(t, aspect);
@@ -115,7 +115,7 @@ export class WordReader {
     }
     if (turn !== this.turn) return;
     const word = answer?.score >= SURE ? answer.word : null;
-    if (word && word === this.guess && word !== (this.said.at(-1) ?? this.held)) {
+    if (word && word === this.guess && word !== (this.said.at(-1) ?? this.before)) {
       this.said.push(word);
       this.held = word; // the same sign counts again only once the hands were down
       this.from = t; // the next sign may follow without the hands resting
@@ -125,16 +125,18 @@ export class WordReader {
   }
 
   async finish(t, aspect) {
-    const { start, said, active, held } = this;
+    // `before` was still held up when this movement began, so seeing it again only
+    // means that the hands came down.
+    const { start, said, active, before } = this;
     this.reset();
     const { turn } = this;
     const whole = said.length > 1 ? null : await this.read(start, t, aspect, true);
     const answer = whole?.word === REST ? null : whole;
     if (turn !== this.turn && this.start === null) return;
     const needed = said.length ? SURE_TO_CHANGE : SURE_AT_END;
-    if (answer?.score >= needed && answer.word !== (said[0] ?? held)) {
+    if (answer?.score >= needed && answer.word !== (said[0] ?? before)) {
       this.onWord(answer.word, said.length > 0);
-    } else if (whole && !(whole.word === REST && whole.score >= SURE_OF_REST) && !said.length && !held && active - start > 1100) {
+    } else if (whole && !(whole.word === REST && whole.score >= SURE_OF_REST) && !said.length && !before && active - start > 1100) {
       // Only for a real try: a fidget is not a sign that was missed.
       this.onMiss((whole.top ?? []).filter((w) => w.word !== REST));
     }
