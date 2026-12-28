@@ -46,7 +46,8 @@ Vaani can still see hands. It just has nothing to say.
    still signing it. A held thumbs up or thumbs down also counts
    as yes or no. Those are everyday gestures, not ISL signs.
 3. Each word appears on screen. Tap a wrong one to remove it. Lower your hands
-   and Vaani speaks. You can keep signing while it does.
+   and Vaani shows you the sentence for a moment, so you can cancel it before
+   it is spoken.
 4. If you signed several words, Sarvam 105B turns them into one sentence.
 5. Mayura translates the sentence, and Sarvam's latest TTS model speaks it.
 6. For the reply, Saaras writes down what was said, and Mayura translates it
@@ -60,9 +61,20 @@ Vaani can still see hands. It just has nothing to say.
    written, and plain code turns "1-0-1" into "Morning 1 · Night 1". In our tests,
    translation lost a dose in some languages, so we took that job away from it.
 
-You can also tap a phrase or a word to speak it without a camera. No webcam, or
+Without a camera, you can type a sentence, or tap a phrase or a word, and Vaani
+says it. The ready phrases use fixed translations, because in our tests a model
+once turned "I am hungry" into "I am thirsty". No webcam, or
 no signing yet? Press **Watch a sample**: a recorded clip goes through the same
 sign reader and the same Sarvam voice as a live camera.
+
+**Emergency** is one tap away on every screen of the conversation. Tap a line
+such as "Please call an ambulance." and Vaani says it and fills the screen with
+it, in the listener's language. After the first visit, these lines and the ready
+phrases also work without internet. A line whose voice was not saved is shown
+as text, or read by the device's own voice if it has one.
+
+The main page and its buttons follow the language you read. The Demo and Teach a
+sign pages are in English.
 
 Speech languages: Hindi, Telugu, Tamil, Kannada, Malayalam, Marathi, Bengali,
 Gujarati, Punjabi, Odia and English.
@@ -110,9 +122,9 @@ You need Python 3.10 or newer, Git, a webcam and a Sarvam API key.
 2. Add `SARVAM_API_KEY`, `TTS_MODEL` and `TTS_SPEAKER` as environment variables.
 3. Deploy. Each push to `main` then updates the site.
 
-The API key stays on the server. Visitors can only speak known phrases and
-signs, and results are cached. Sentences, replies and photos are limited per
-visitor, but only roughly, so watch your Sarvam usage while the site is public.
+The API key stays on the server. Visitors can speak known phrases
+and signs, whose results are cached, and sentences they type, which are not.
+Sentences, typed text, replies and photos are limited per visitor, but only roughly, so watch your Sarvam usage while the site is public.
 To turn replies off, set `REPLIES` to `off` and redeploy.
 
 ## Teach it a sign
@@ -179,4 +191,9 @@ node --test tests/*.test.mjs
   person.
 - Your video stays on your device, but a photo you choose to show is sent to
   Sarvam to be read.
-- Do not rely on it in an emergency.
+- The fixed translations and the page's own words still need to be checked by
+  native speakers of each language.
+- It has not been tested in a real emergency. The emergency screen can help
+  someone ask for help, but it does not call anyone by itself, and 112 answers
+  with a voice call. Do not rely on Vaani alone.
+- Reading new signs, typing, spoken replies and papers need internet.
