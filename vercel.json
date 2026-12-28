@@ -14,10 +14,15 @@
   "rewrites": [
     { "source": "/", "destination": "/app/index.html" },
     { "source": "/record", "destination": "/app/record.html" },
+    { "source": "/sw.js", "destination": "/app/sw.js" },
     { "source": "/demo", "destination": "/app/demo.html" },
     { "source": "/api/(.*)", "destination": "/api/index" }
   ],
   "headers": [
+    {
+      "source": "/sw.js",
+      "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+    },
     {
       "source": "/(capture|classifier)/vendor/(.*)",
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }]

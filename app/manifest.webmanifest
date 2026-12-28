@@ -1,0 +1,13 @@
+{
+  "name": "Vaani: sign it, they hear it",
+  "short_name": "Vaani",
+  "description": "A two-way conversation between Indian Sign Language and spoken Indian languages.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0a1312",
+  "theme_color": "#0a1312",
+  "icons": [
+    { "src": "/app/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/app/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
