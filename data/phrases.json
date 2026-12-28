@@ -51,6 +51,22 @@
     {"id": "answer_nice_to_meet", "text": "Nice to meet you."},
     {"id": "answer_call_family", "text": "Please call my family."}
   ],
+  "emergency": [
+    {"id": "em_help", "text": "Please help me. This is an emergency."},
+    {"id": "em_ambulance", "text": "Please call an ambulance."},
+    {"id": "em_breathe", "text": "I can't breathe properly."},
+    {"id": "em_chest", "text": "I have chest pain."},
+    {"id": "em_bleeding", "text": "I am bleeding."},
+    {"id": "em_accident", "text": "There has been an accident."},
+    {"id": "em_fire", "text": "There is a fire."},
+    {"id": "em_police", "text": "Please call the police."},
+    {"id": "em_danger", "text": "I am in danger."},
+    {"id": "em_allergy", "text": "I have an allergy."},
+    {"id": "em_lost", "text": "I am lost."},
+    {"id": "answer_call_family", "text": "Please call my family."},
+    {"id": "em_112", "text": "Please call 112 for me. I am deaf."},
+    {"id": "em_deaf", "text": "I am deaf. I can't hear you. Please write it down or speak into this phone."}
+  ],
   "languages": {
     "hi-IN": "Hindi",
     "te-IN": "Telugu",
