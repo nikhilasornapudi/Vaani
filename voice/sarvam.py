@@ -5,12 +5,14 @@ The TTS model and speaker come from the environment (.env on your computer,
 project settings on Vercel) and must never be written in code.
 """
 
+import html
 import json
 import logging
 import os
 import re
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
+from html.parser import HTMLParser
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -20,12 +22,16 @@ ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env")
 log = logging.getLogger(__name__)
 _config = json.loads((ROOT / "data" / "phrases.json").read_text(encoding="utf-8"))
-PHRASES = {p["id"]: p["text"] for p in _config["phrases"] + _config["answers"]}
+ANSWERS = {p["id"]: p["text"] for p in _config["phrases"] + _config["answers"]}
+PHRASES = ANSWERS | {p["id"]: p["text"] for p in _config["emergency"]}
 LANGUAGES = _config["languages"]
 WORDS = json.loads((ROOT / "data" / "words.json").read_text(encoding="utf-8"))
-# Short words that translation gets wrong: it takes "No." for "number".
+# Every ready phrase is translated here, not by a model. In tests, translation
+# turned "I am hungry" into "thirsty" and "Now." into "Okay.", and gave a
+# different answer on another day. "No." and "I." are here for signs.
 FIXED = json.loads((ROOT / "data" / "fixed.json").read_text(encoding="utf-8"))
 DOSE_TIMES = json.loads((ROOT / "data" / "dose_times.json").read_text(encoding="utf-8"))
+PACE = 0.9  # a little slower than usual: short lines were hard to catch
 SETTINGS = ("SARVAM_API_KEY", "TTS_MODEL", "TTS_SPEAKER")
 
 
@@ -80,6 +86,7 @@ The words are in the order they were signed, and ISL grammar differs from Englis
 Speak as the signer, in the first person where it fits.
 Add only the small words that grammar needs. Never add facts, names, places, feelings or requests that were not signed.
 Do not use verbs such as like, want, need or love unless they were signed. For example "I, tea, hot" becomes "My tea is hot."
+"Drink" means drinking anything, never alcohol. For example "drink, no" becomes "I will not drink anything."
 If the words do not fit together, reply with just the words separated by commas.
 Reply with the sentence only."""
 
@@ -110,12 +117,21 @@ def make_sentence(signs):
 @lru_cache(maxsize=2000)
 def say(english, language):
     """Return a sentence in a language, with base64 WAV audio of it."""
-    model, speaker = _setting("TTS_MODEL"), _setting("TTS_SPEAKER")
     text = translate(english, "en-IN", language)
-    audio = _call("Speech", lambda c: c.text_to_speech.convert(
-        text=text, language_code=language, model=model, speaker=speaker
+    return {"english": english, "text": text, "audio": _voice(text, language)}
+
+
+def say_typed(typed, source, language):
+    """Speak something the signer typed. It is private, so it is never kept."""
+    text = translate(typed, source, language)
+    return {"english": typed, "text": text, "audio": _voice(text, language)}
+
+
+def _voice(text, language):
+    model, speaker = _setting("TTS_MODEL"), _setting("TTS_SPEAKER")
+    return _call("Speech", lambda c: c.text_to_speech.convert(
+        text=text, language_code=language, model=model, speaker=speaker, pace=PACE
     )).audios[0]
-    return {"english": english, "text": text, "audio": audio}
 
 
 def transcribe(audio, mime, language):
@@ -168,7 +184,7 @@ def suggest_answers(conversation, language):
         "Finding answers",
         {"conversation": conversation},
         "The hearing person spoke last. Which of these would the signer most naturally reply?",
-        PHRASES,
+        ANSWERS,
         also="Is the last thing the hearing person said a question that can be answered with yes or no?",
     )
     best = [p for p in sorted(fits, key=fits.get, reverse=True) if fits[p] >= 0.04]
@@ -176,7 +192,7 @@ def suggest_answers(conversation, language):
         best = ["yes", "no"] + [p for p in best if p not in ("yes", "no")]
     best = best[:4]
     with ThreadPoolExecutor(4) as pool:
-        texts = pool.map(lambda p: _in_language(PHRASES[p], language), best)
+        texts = pool.map(lambda p: _in_language(ANSWERS[p], language), best)
         return [{"id": p, "text": text} for p, text in zip(best, texts)]
 
 
@@ -197,6 +213,8 @@ MEDICINE = re.compile(
     r"|मिलीग्राम|मि\.? ?ग्रा|गोली|गोलियां|दवा|औषध|మాత్ర|మందు|மாத்திரை|மருந்து|ಮಾತ್ರೆ|ಔಷಧ|ഗുളിക|മരുന്ന്|ট্যাবলেট|ওষুধ|ગોળી|દવા|ਗੋਲੀ|ਦਵਾਈ|ଔଷଧ|ବଟିକା",
     re.IGNORECASE)
 DOSE = re.compile(r"(?<![\d-])([0-4]) ?- ?([0-4]) ?- ?([0-4])(?![\d-])")
+HEADING = re.compile(r"(?i)\W*(medicines?|drugs?|dos(e|es|age)|tablets?|name of (the )?medicine)\W*")
+AMOUNT = re.compile(r"(?i)[\d\s./½¼-]+(tabs?|tablets?|caps?|capsules?|ml|drops?|puffs?|days?)?[\s.]*")
 CLEAR_ENOUGH = 0.6
 
 PAPER_RULES = """You explain a paper to a deaf person whose first language is Indian Sign Language.
@@ -240,8 +258,8 @@ def read_paper(job, language):
     if clear < CLEAR_ENOUGH:
         raise VoiceError("I couldn't read that clearly. Try a sharper, brighter photo.")
     lines = text.split("\n")
-    medicines = [_medicine(line, language) for line in lines if MEDICINE.search(line)]
-    rest = "\n".join(line for line in lines if not MEDICINE.search(line))
+    medicines = [_medicine(line, language) for line in _join_amounts([l for l in lines if _is_medicine(l)])]
+    rest = "\n".join(line for line in lines if not _is_medicine(line))
     if medicines:
         rest += "\n(The document also lists medicines.)"
     reply = _call("Explaining the paper", lambda c: c.chat.completions(
@@ -260,6 +278,28 @@ def read_paper(job, language):
             "medicines": medicines, "paper": text}
 
 
+def _is_medicine(line):
+    """A doctor's title or the heading of a column is not a medicine."""
+    return bool(MEDICINE.search(re.sub(r"(?i)general medicine", "", line))) and not HEADING.fullmatch(line)
+
+
+def _join_amounts(lines):
+    """If a table came apart, put each medicine's amounts back beside its name.
+
+    Only when every medicine has the same number of amounts straight after it.
+    Otherwise a dose could end up beside the wrong medicine, so nothing is joined.
+    """
+    groups = []
+    for line in lines:
+        if AMOUNT.fullmatch(line) and groups:
+            groups[-1].append(line)
+        else:
+            groups.append([line])
+    if len({len(group) for group in groups}) != 1 or AMOUNT.fullmatch(lines[0]):
+        return lines
+    return [" · ".join(group) for group in groups]
+
+
 def _medicine(line, language):
     """A medicine as written, with dose shorthand such as 1-0-1 read by code."""
     found = DOSE.search(line)
@@ -267,8 +307,55 @@ def _medicine(line, language):
     return {"written": line, "when": " · ".join(times)}
 
 
+class _Table(HTMLParser):
+    """Collects the cells of an HTML table, row by row."""
+
+    def __init__(self):
+        super().__init__()
+        self.rows, self.headed, self.cell = [], False, None
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "tr":
+            self.rows.append([])
+        elif tag in ("td", "th"):
+            self.rows = self.rows or [[]]
+            self.rows[-1].append("")
+            self.cell = True
+            self.headed |= tag == "th" and len(self.rows) == 1
+
+    def handle_endtag(self, tag):
+        if tag in ("td", "th", "tr"):
+            self.cell = None
+
+    def handle_data(self, data):
+        if self.cell:
+            self.rows[-1][-1] += f" {data}"
+
+
+def _table_lines(source):
+    """One line for each row, with the column headings beside the values."""
+    table = _Table()
+    table.feed(source)
+    rows = [[" ".join(cell.split()) for cell in row] for row in table.rows if row]
+    if len(rows) > 1 and len(rows[0]) > 1 and (table.headed or not re.search(r"\d", "".join(rows[0]))):
+        heads, rows = rows[0], rows[1:]
+    else:
+        heads = []
+    lines = []
+    for row in rows:
+        if len(row) != len(heads):
+            lines.append(" ".join(filter(None, row)))
+            continue
+        number = f"{row[0]}. " if re.fullmatch(r"\d+", row[0]) else ""
+        pairs = [pair for pair in list(zip(heads, row))[bool(number):] if pair[1]]
+        named = [value if i == 0 or not head else f"{head}: {value}" for i, (head, value) in enumerate(pairs)]
+        lines.append(number + " · ".join(named))
+    return "\n".join(lines)
+
+
 def _plain(text):
     """Tables arrive as HTML. Keep the words, one table row to a line."""
-    text = re.sub(r"(?i)</tr>|<br ?/?>", "\n", text or "")
-    text = re.sub(r"[ \t]+", " ", re.sub(r"<[^>]+>", " ", text))
+    text = re.sub(r"(?is)<table.*?</table>", lambda t: f"\n{html.escape(_table_lines(t[0]))}\n", text or "")
+    text = re.sub(r"(?i)</tr>|<br ?/?>", "\n", text)
+    text = re.sub(r"[ \t]+", " ", html.unescape(re.sub(r"<[^>]+>", " ", text)))
     return "\n".join(filter(None, map(str.strip, text.split("\n"))))

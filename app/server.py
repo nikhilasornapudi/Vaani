@@ -19,10 +19,12 @@ from voice import sarvam
 PAGE_FOLDERS = ("app", "capture", "classifier", "data", "media")
 PER_MINUTE = 30
 MAX_SIGNS = 6
+MAX_TYPED = 200
 PICTURES = ("image/jpeg", "image/png")
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("text/javascript", ".mjs")
 mimetypes.add_type("application/wasm", ".wasm")
+mimetypes.add_type("application/manifest+json", ".webmanifest")
 
 app = Flask(__name__, static_folder=None)
 app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024
@@ -118,6 +120,20 @@ def speak_signs(language, signs):
     return cached(sarvam.say(english, language))
 
 
+@app.post("/api/type/<language>/<read>")
+def speak_typed(language, read):
+    """Speak what the signer typed in the language they read."""
+    check_language(language)
+    check_language(read)
+    own_page_only()
+    slow_down()
+    typed = (request.get_json(silent=True) or {}).get("text")
+    typed = " ".join(typed.split()) if isinstance(typed, str) else ""
+    if not 0 < len(typed) <= MAX_TYPED:
+        abort(400)
+    return jsonify(sarvam.say_typed(typed, read, language))
+
+
 @app.post("/api/reply/<language>/<read>")
 def reply(language, read):
     """Write down speech in one language and translate it into another."""
@@ -195,6 +211,11 @@ def record():
 @app.get("/demo")
 def demo():
     return send_from_directory(sarvam.ROOT / "app", "demo.html")
+
+
+@app.get("/sw.js")
+def offline_worker():
+    return send_from_directory(sarvam.ROOT / "app", "sw.js")
 
 
 @app.get("/<folder>/<path:name>")

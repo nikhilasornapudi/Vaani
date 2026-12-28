@@ -61,14 +61,14 @@ def client(calls):
     return server.app.test_client()
 
 
-def test_speak_translates_once(client, calls):
+def test_a_ready_phrase_is_spoken_as_checked(client, calls):
     for _ in range(2):
         response = client.get("/api/speak/hi-IN/phrase/help")
     assert response.get_json() == {
-        "english": "I need help.", "text": "अनुवाद", "audio": "UklGRg=="}
+        "english": "I need help.", "text": "मुझे मदद चाहिए।", "audio": "UklGRg=="}
     assert "s-maxage" in response.headers["Cache-Control"]
-    assert [name for name, _ in calls] == ["translate", "speech"]
-    assert calls[1][1]["model"] == calls[1][1]["speaker"] == "test-value"
+    assert [name for name, _ in calls] == ["speech"]  # ready phrases never go through a model
+    assert calls[0][1]["model"] == calls[0][1]["speaker"] == "test-value"
 
 
 def test_english_is_not_translated(client, calls):
@@ -88,6 +88,28 @@ def test_one_sign_is_spoken_as_it_is(client, calls):
     assert client.get("/api/speak/en-IN/signs/mother").get_json()["text"] == "Mother."
     assert client.get("/api/speak/en-IN/signs/how_are_you").get_json()["text"] == "How are you?"
     assert {name for name, _ in calls} == {"speech"}
+
+
+def test_every_ready_phrase_has_a_fixed_translation():
+    for text in sarvam.PHRASES.values():
+        assert set(sarvam.FIXED[text]) == set(sarvam.LANGUAGES) - {"en-IN"}
+
+
+def test_typed_words_are_spoken(client, calls):
+    path = "/api/type/hi-IN/en-IN"
+    result = client.post(path, headers=HOME, json={"text": "  My bus  is late "})
+    assert result.get_json() == {"english": "My bus is late", "text": "अनुवाद", "audio": "UklGRg=="}
+    assert "s-maxage" not in result.headers.get("Cache-Control", "")
+    for text in ("", " ", "a" * 201, 5, None):
+        assert client.post(path, headers=HOME, json={"text": text}).status_code == 400
+    assert client.post(path, headers={"Origin": "https://other.example"}, json={"text": "Hi"}).status_code == 403
+    assert client.post("/api/type/xx/en-IN", headers=HOME, json={"text": "Hi"}).status_code == 404
+    codes = [client.post(path, headers=HOME, json={"text": "Hi"}).status_code for _ in range(server.PER_MINUTE + 1)]
+    assert codes[-1] == 429
+
+
+def test_emergency_lines_are_not_suggested_as_answers():
+    assert "em_fire" in sarvam.PHRASES and "em_fire" not in sarvam.ANSWERS
 
 
 def test_no_is_not_translated_as_number(client, calls):
@@ -145,7 +167,7 @@ def test_problems_are_not_leaked_or_cached(client, monkeypatch):
 
 
 def test_files(client):
-    for path in ("/", "/record", "/demo", "/data/phrases.json", "/capture/tracker.js"):
+    for path in ("/", "/record", "/demo", "/sw.js", "/data/phrases.json", "/capture/tracker.js"):
         assert client.get(path).status_code == 200
     for path in ("/app/server.py", "/voice/sarvam.py", "/app/../.env", "/.env"):
         assert client.get(path).status_code == 404
@@ -234,3 +256,31 @@ def test_new_calls_need_our_own_page(client, calls):
     assert client.post("/api/paper", headers=HOME, data=b"x", content_type="text/html").status_code == 400
     assert client.post("/api/paper/short/hi-IN", headers=HOME).status_code == 404
     assert calls == []
+
+
+TABLE = """<table>
+<tr>\n<th>No.</th>\n<th>Medicine</th>\n<th>Dose</th>\n<th>When</th>\n</tr>
+<tr>\n<td>1</td>\n<td>TAB. PARACETAMOL 650 mg</td>\n<td>1 tablet</td>\n<td>1-1-1</td>\n</tr>
+<tr>\n<td>2</td>\n<td>TAB. A &amp; B 10 mg</td>\n<td>1 tablet</td>\n<td>0-0-1</td>\n</tr>
+</table>"""
+
+
+def test_a_table_keeps_each_dose_beside_its_medicine():
+    lines = sarvam._plain(TABLE).split("\n")
+    assert lines == ["1. TAB. PARACETAMOL 650 mg · Dose: 1 tablet · When: 1-1-1",
+                     "2. TAB. A & B 10 mg · Dose: 1 tablet · When: 0-0-1"]
+    assert [sarvam._medicine(line, "en-IN")["when"] for line in lines] == ["Morning 1 · Midday 1 · Night 1", "Night 1"]
+    assert sarvam._plain(TABLE.replace("th>", "td>")).split("\n") == lines
+
+
+def test_a_table_that_came_apart_is_joined_only_when_it_is_safe():
+    a, b = "TAB. A 650 mg", "TAB. B 10 mg"
+    assert sarvam._join_amounts([a, "1 tablet", "1-1-1", b, "1 tablet", "0-0-1"]) == [
+        f"{a} · 1 tablet · 1-1-1", f"{b} · 1 tablet · 0-0-1"]
+    for unsafe in ([a, b, "1-1-1", "0-0-1"], [a, "1-1-1", b], ["1-1-1", a, "0-0-1", b]):
+        assert sarvam._join_amounts(unsafe) == unsafe
+
+
+@pytest.mark.parametrize("line", ["Dr. S. Rao, MBBS, MD (General Medicine)", "Medicine", "Dose", "DOSAGE:"])
+def test_titles_and_headings_are_not_medicines(line):
+    assert not sarvam._is_medicine(line)
