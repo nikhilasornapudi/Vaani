@@ -49,14 +49,16 @@ export class Tracker {
     this.painter.start(video.videoWidth, video.videoHeight);
   }
 
-  async start(clip) {
+  // `models` may bring the model files, as blobs by file name.
+  async start(clip, models) {
     // Ask for the camera first, so the prompt appears straight away.
     await this.watch(clip);
+    const files = await models;
     this.worker = new Worker("/capture/detector.js");
     await new Promise((resolve, reject) => {
       this.worker.onerror = () => reject(new Error("Hand tracking did not load."));
       this.worker.onmessage = ({ data }) => (data.ready ? resolve() : reject(new Error(data.error)));
-      this.worker.postMessage({});
+      this.worker.postMessage({ models: files });
     });
     this.worker.onmessage = ({ data }) => this.receive(data);
     this.send();

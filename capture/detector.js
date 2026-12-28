@@ -9,9 +9,9 @@ let pose;
 let body = null;
 let count = 0;
 
-async function build(vision, files, delegate) {
+async function build(vision, files, delegate, models) {
   const make = (Kind, model, options) => Kind.createFromOptions(files, {
-    baseOptions: { modelAssetPath: `${VENDOR}/${model}`, delegate },
+    baseOptions: { modelAssetPath: models[model] ? URL.createObjectURL(models[model]) : `${VENDOR}/${model}`, delegate },
     runningMode: "VIDEO",
     ...options,
   });
@@ -38,24 +38,26 @@ function speed() {
   return (performance.now() - started) / 3;
 }
 
-async function load() {
+async function load(models = {}) {
   const vision = await import(`${VENDOR}/vision_bundle.mjs`);
   const files = await vision.FilesetResolver.forVisionTasks(`${VENDOR}/wasm`);
+  const engine = models[files.wasmBinaryPath.split("/").pop()];
+  if (engine) files.wasmBinaryPath = URL.createObjectURL(engine);
   try {
-    await build(vision, files, "GPU");
+    await build(vision, files, "GPU", models);
     if (speed() < SLOW_MS) return;
     hands.close();
     pose.close();
   } catch {
     // No usable graphics chip.
   }
-  await build(vision, files, "CPU");
+  await build(vision, files, "CPU", models);
 }
 
-onmessage = async ({ data: { picture, t } }) => {
+onmessage = async ({ data: { picture, t, models } }) => {
   try {
     if (!picture) {
-      await load();
+      await load(models);
       return postMessage({ ready: true });
     }
     const found = hands.detectForVideo(picture, t);

@@ -19,9 +19,10 @@ const REST_MS = 250;
 const REST = "still"; // the model's word for someone who is not signing
 
 // Runs the model in a worker, so reading never holds up the picture.
-export function loadWords() {
+export function loadWords(models) {
   const worker = new Worker(new URL("./reader.js", import.meta.url), { type: "module" });
   const waiting = [];
+  worker.postMessage({ models });
   return new Promise((ready, failed) => {
     worker.onerror = () => failed(new Error("The sign model did not load."));
     worker.onmessage = ({ data }) => {
