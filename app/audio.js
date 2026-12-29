@@ -8,6 +8,8 @@ export function unlock() {
   return context.resume();
 }
 
+const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
 function meter(source) {
   const analyser = context.createAnalyser();
   analyser.fftSize = 512;
@@ -37,12 +39,15 @@ export function deviceVoice(text, language) {
     const line = Object.assign(new SpeechSynthesisUtterance(text), { voice, lang: voice.lang, rate: 0.9 });
     line.onend = line.onerror = resolve;
     speechSynthesis.speak(line);
+    setTimeout(resolve, 4000 + text.length * 150); // some devices never say that they finished
   });
 }
 
 // Play base64 audio. Resolves when it ends.
 export async function play(base64, onLevel, onStart = () => {}) {
-  await unlock();
+  // The browser may hold sound back, for example during a phone call.
+  await Promise.race([unlock(), wait(1500)]);
+  if (context.state !== "running") throw new Error("There is no sound right now.");
   const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
   const source = context.createBufferSource();
   source.buffer = await context.decodeAudioData(bytes.buffer);
@@ -56,6 +61,7 @@ export async function play(base64, onLevel, onStart = () => {}) {
   };
   return new Promise((resolve) => {
     source.onended = () => { playing = false; resolve(); };
+    setTimeout(source.onended, source.buffer.duration * 1000 + 3000); // if sound is cut off half way
     playingNow = source;
     source.start();
     onStart(source.buffer.duration);

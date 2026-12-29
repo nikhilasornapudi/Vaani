@@ -4,12 +4,12 @@ import { predict } from "../classifier/classifier.js";
 import { Gestures } from "../classifier/gestures.js";
 import { WordReader, loadWords } from "../classifier/words.js";
 import { ownModel } from "../data/store.js";
-import { api, post } from "./api.js";
+import { api, need, post } from "./api.js";
 import { deviceVoice, hush, listen, play, unlock } from "./audio.js";
 import { download } from "./download.js";
 import { photograph } from "./photo.js";
 import { openingAnimation } from "./particles.js";
-import { config, phraseIn, phraseInEnglish, t, useLanguage } from "./text.js";
+import { config, phraseIn, phraseInEnglish, t, useLanguage, wordsIn } from "./text.js";
 
 const $ = (id) => document.getElementById(id);
 const PAUSE_MS = 650; // a rest this long after a sign means the sentence is finished
@@ -35,7 +35,11 @@ const live = () => $("stage").classList.contains("live");
 
 // ---- What the page says it is doing
 
-const problem = (error) => (error.offline ? t.offline : error.message);
+// Details from the server are in English, so other readers get a plain line instead.
+const problem = (error) => {
+  if (error.offline) return t.offline;
+  return error.slow || $("read").value !== "en-IN" ? t.failed : error.message;
+};
 const cameraMessage = (error) => ({ NotAllowedError: t.camera, NotFoundError: t.nocamera }[error.name] ?? otherMessage(error));
 
 function notify(text) {
@@ -106,19 +110,25 @@ function remember(who, said) {
 
 // Speech is fetched once, and as early as possible, so it is ready when it is needed.
 const fetched = new Map();
+const MOST_KEPT = 60; // so a long conversation does not fill the memory
 function fetchSpeech(path) {
   const language = $("language").value;
   const url = `/api/speak/${language}/${path}`;
   if (!fetched.has(url)) {
     const id = path.match(/^phrase\/(.+)/)?.[1];
-    const speech = api(url).catch((error) => {
-      if (!id) throw error;
-      // The words of a ready phrase are on the page, so they can always be shown.
+    const speech = api(url, { patience: VOICE_MS }).catch(async () => {
+      // The words are on the page, so they can always be shown.
       fetched.delete(url);
+      if (!id) {
+        const ids = path.slice("signs/".length).split("~").map(decodeURIComponent);
+        const [text, english] = await Promise.all([language, "en-IN"].map((code) => wordsIn(ids, vocabulary, code)));
+        return { text, english, language };
+      }
       return { text: phraseIn(id, language), english: phraseInEnglish(id), language };
     });
     speech.catch(() => fetched.delete(url));
     fetched.set(url, speech);
+    if (fetched.size > MOST_KEPT) fetched.delete(fetched.keys().next().value);
   }
   return fetched.get(url);
 }
@@ -161,8 +171,12 @@ async function speakLines() {
         document.querySelector("#log .answers")?.remove();
         remember("signer", english);
       }
-      if (audio) await play(audio, setLevel, (seconds) => caption(text, seconds));
-      else await (deviceVoice(text, language) ?? showSilently(text, english));
+      let heard = Boolean(audio);
+      if (audio) {
+        await play(audio, setLevel, (seconds) => caption(text, seconds)).catch(() => { heard = false; });
+        if (mine !== round) return;
+      }
+      if (!heard) await (deviceVoice(text, language ?? $("language").value) ?? showSilently(text, english));
     } catch (error) {
       if (mine === round) notify(problem(error));
     }
@@ -208,6 +222,7 @@ function askFirst() {
     countDown(true);
   };
   fetchSpeech(pathFor(words)).then(show, () => show());
+  setTimeout(() => { if (!mine.shown) show(); }, SLOW_MS); // on a slow connection, show the words meanwhile
 }
 
 // The countdown waits while the hands move: they may be adding a word, or reaching
@@ -245,6 +260,7 @@ function saySigns() {
 
 async function talkBack() {
   if (microphone) return microphone.stop();
+  if (listening === "on") return silence(); // the browser is still asking about the microphone
   if (speaking || listening) return;
   const mine = round;
   forget();
@@ -321,7 +337,9 @@ async function showPaper(file) {
     message.prepend(picture);
     $("log").scrollTop = $("log").scrollHeight;
     const language = $("read").value;
-    const { job } = await api("/api/paper", { method: "POST", headers: { "Content-Type": blob.type }, body: blob });
+    const { job } = await api("/api/paper", {
+      method: "POST", headers: { "Content-Type": blob.type }, body: blob, patience: 60000, // a photo is slow to send
+    });
     let result;
     const until = Date.now() + 90000;
     do {
@@ -399,6 +417,9 @@ const LOOK = 0.04; // anything less likely than this is noise
 const CLEAR = 0.6;
 const ALIKE = 0.5; // the conversation settles it only between signs that looked about as likely
 const PICK_MS = 7000;
+const GUESS_MS = 5000;
+const SLOW_MS = 2500;
+const VOICE_MS = 15000;
 
 function settle() {
   clearTimeout(unsure?.timer);
@@ -409,6 +430,7 @@ function settle() {
 async function workOut(top) {
   const seen = top.filter((w) => w.score >= LOOK && vocabulary[w.word] && w.word !== words.at(-1)?.id).slice(0, 5);
   if (listening || words.length >= MAX_WORDS) return;
+  if (words.length && top[0]?.word === words.at(-1).id) return; // the last sign again, as the hands came down
   if (seen.length < 2) {
     if (!words.length && !speaking) notify(t.missed);
     return;
@@ -422,7 +444,7 @@ async function workOut(top) {
       seen: Object.fromEntries(seen.map((w) => [w.word, w.score])),
       signed: words.map((w) => w.id),
       conversation: talk,
-    }));
+    }, { patience: GUESS_MS }));
   } catch {
     // The signer picks.
   }
@@ -530,8 +552,13 @@ async function begin(clip) {
   $("progress").hidden = false;
   unlock();
   try {
+    tracker?.stop();
     tracker = new Tracker({
-      video: $("video"), canvas: $("hands"), onFrame, onError: (error) => notify(`Hand tracking stopped: ${error.message}`),
+      video: $("video"),
+      canvas: $("hands"),
+      onFrame,
+      onError: (error) => notify(`Hand tracking stopped: ${error.message}`),
+      onLost: findCamera,
     });
     const models = download((part) => { $("progress").value = part; });
     const [ask] = await Promise.all([models.then(loadWords), tracker.start(clip, models)]);
@@ -548,10 +575,22 @@ async function begin(clip) {
     else showGuide();
     showState();
   } catch (error) {
+    tracker.stop();
     $("start").disabled = $("sample").disabled = false;
     button.textContent = clip ? t.sample : t.retry;
     $("progress").hidden = true;
     $("note").textContent = cameraMessage(error);
+  }
+}
+
+// The camera was unplugged or another app took it. Keep trying until it is back.
+async function findCamera() {
+  notify(t.lost);
+  try {
+    await tracker.watch();
+    notify(t.ready);
+  } catch {
+    setTimeout(findCamera, 2500);
   }
 }
 
@@ -671,7 +710,7 @@ $("card").onclose = () => {
 $("cardAgain").onclick = () => sayUrgently(shown);
 
 const [wordTexts, features, model] = await Promise.all([
-  api("/data/words.json"), api("/api/config"), api("/classifier/vendor/ishara/isl_meta.json"),
+  need("/data/words.json"), need("/api/config"), need("/classifier/vendor/ishara/isl_meta.json"),
 ]);
 vocabulary = wordTexts;
 for (const [id, fallback] of [["language", "hi-IN"], ["read", "en-IN"]]) {

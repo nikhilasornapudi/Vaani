@@ -11,9 +11,9 @@ const SMALL_PARTS = ["/classifier/vendor/ishara/isl_meta.json", "/classifier/ven
 const FILES = [
   "/", "/app/style.css", "/app/icon.svg", "/app/main.js", "/app/api.js", "/app/audio.js", "/app/photo.js",
   "/app/particles.js", "/app/text.js", "/app/download.js", "/app/manifest.webmanifest",
-  "/capture/features.js", "/capture/segmenter.js", "/capture/tracker.js", "/capture/draw.js", "/capture/detector.js",
+  "/capture/features.js", "/capture/segmenter.js", "/capture/tracker.js", "/capture/draw.js", "/capture/hands.js", "/capture/detector.js",
   "/classifier/classifier.js", "/classifier/gestures.js", "/classifier/words.js", "/classifier/reader.js",
-  "/data/store.js", "/data/phrases.json", "/data/words.json", "/data/fixed.json", "/data/ui.json", "/api/config",
+  "/data/store.js", "/data/phrases.json", "/data/words.json", "/data/fixed.json", "/data/word_voices.json", "/data/ui.json", "/api/config",
 ];
 
 self.addEventListener("install", (event) => {
