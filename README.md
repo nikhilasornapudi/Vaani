@@ -184,6 +184,9 @@ node --test tests/*.test.mjs
 
 - It reads one word at a time, not full ISL grammar, and it makes mistakes,
   especially with people it has not seen before. Check the words on screen.
+  On 240 test clips it read 186 right, 12 wrong, asked about 39 and missed 3
+  (see `results.md`). Those signers were also in the model's training, in other
+  clips, so expect less with new people.
 - It does not use facial expressions, which carry meaning in ISL.
 - Sentences made from several signs are a best guess at what was meant.
 - Explanations of papers can be wrong, and a medicine that Vaani does not
