@@ -4,7 +4,7 @@ import { wordsIn } from "./text.js";
 
 const $ = (id) => document.getElementById(id);
 
-export function showAbout({ vocabulary, speak, start }) {
+export function showAbout({ vocabulary, speak }) {
   // Parts rise into place the first time they are seen, and clips play only while seen.
   const seen = new IntersectionObserver((entries) => {
     for (const { isIntersecting, target } of entries) {
@@ -26,5 +26,16 @@ export function showAbout({ vocabulary, speak, start }) {
   choose($("sameSign").firstElementChild);
   $("sameHear").onclick = () => speak($("sameWords").lang);
   $("aboutSos").onclick = () => $("emergency").showModal();
-  $("startLast").onclick = start;
+  $("sendLink").onclick = async () => {
+    const url = "https://vaani-sign.vercel.app";
+    try {
+      if (navigator.share) await navigator.share({ title: "Vaani", url });
+      else {
+        await navigator.clipboard.writeText(url);
+        $("sendLink").textContent = "Link copied";
+      }
+    } catch (error) {
+      if (error.name !== "AbortError") $("sendLink").textContent = "vaani-sign.vercel.app";
+    }
+  };
 }
