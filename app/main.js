@@ -8,9 +8,9 @@ import { api, need, post } from "./api.js";
 import { deviceVoice, hush, listen, play, unlock } from "./audio.js";
 import { download } from "./download.js";
 import { photograph } from "./photo.js";
-import { openingAnimation } from "./particles.js";
+import { greet } from "./light.js";
 import { showAbout } from "./about.js";
-import { tellStory } from "./story.js";
+import { pageTop, tellStory } from "./story.js";
 import { config, phraseIn, phraseInEnglish, t, useLanguage, wordsIn } from "./text.js";
 
 const $ = (id) => document.getElementById(id);
@@ -544,7 +544,7 @@ let restedAt = null; // when the hands came to rest
 let taughtModel = null;
 let vocabulary = {};
 let stopIdle = () => {};
-const endStory = tellStory(() => { stopIdle = openingAnimation($("idle")); });
+const endStory = tellStory(() => { stopIdle = greet($("idle")); });
 requestAnimationFrame(drawWave);
 
 async function begin(clip) {
@@ -611,7 +611,7 @@ const startAtOnce = () => {
   begin();
 };
 $("startNow").onclick = startAtOnce;
-$("scrollOn").onclick = () => $("page").scrollIntoView({ behavior: "smooth" });
+$("scrollOn").onclick = () => scrollTo({ top: pageTop(), behavior: "smooth" });
 $("sample").onclick = () => begin("/media/sample.mp4");
 $("video").onended = () => {
   settle();
@@ -763,7 +763,6 @@ $("language").onchange = $("emergencyLanguage").onchange = ({ target }) => {
 showLanguage();
 showAbout({
   vocabulary,
-  start: startAtOnce,
   speak: async (code) => {
     unlock();
     const { audio, text } = await api(`/api/speak/${code}/signs/thank_you`, { patience: VOICE_MS }).catch(() => ({}));

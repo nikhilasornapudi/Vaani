@@ -53,7 +53,9 @@ header label { margin-left: auto; color: var(--soft); }
 .live #idle { opacity: 0; transform: scale(1.25); visibility: hidden; }
 .stage > video { opacity: 0; transition: opacity 1s; }
 .stage.live > video { opacity: 1; }
-.hero { position: absolute; z-index: 2; left: clamp(22px, 5vw, 64px); bottom: clamp(22px, 5vw, 56px); max-width: 430px; }
+.hero { position: absolute; z-index: 2; left: clamp(22px, 5vw, 64px); right: clamp(22px, 5vw, 64px); bottom: clamp(22px, 5vw, 56px); max-width: 520px; }
+/* Two equal halves, until the camera needs the room. */
+@media (min-width: 901px) { .talk:not(.live) main { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 .hero h1 { font-size: clamp(46px, 6.6vw, 98px); font-weight: 800; letter-spacing: -.03em; line-height: .92; }
 .hero p { margin: 18px 0; font-size: 20px; }
 .steps { margin: 0 0 20px; padding-left: 1.2em; color: var(--soft); font-size: 17px; }
@@ -235,7 +237,6 @@ progress::-moz-progress-bar { background: var(--sign); }
   header { gap: 10px; flex-wrap: nowrap; }
   nav { gap: 12px; }
   header .alarm { padding: 7px 13px; }
-  #idle { opacity: .4; }
   .tools > * { min-width: 0; }
   .lines { grid-template-columns: 1fr 1fr; }
   .lines button { font-size: 18px; padding: 10px 13px; }
@@ -244,7 +245,6 @@ progress::-moz-progress-bar { background: var(--sign); }
 }
 @media (max-width: 375px) {
   .brand i { display: none; }
-  #idle { opacity: .22; }
 }
 /* The first screen grows with its words. */
 @media (max-width: 900px) and (orientation: portrait) {
@@ -313,26 +313,38 @@ progress::-moz-progress-bar { background: var(--sign); }
 
 /* The opening story: a tall section whose scene stays in place while it is scrolled.
    The page slides in under its last screen. */
-#story { height: 460vh; margin-bottom: -100vh; }
+#story { height: 440vh; margin-bottom: -100vh; }
 #scene { position: sticky; top: 0; z-index: 8; height: 100vh; overflow: hidden; background: var(--night); --warm: 1; }
-#scene::before { content: ""; position: absolute; inset: 0; background: radial-gradient(60vmin 60vmin at 50% 47%, rgb(255 178 26 / calc(.2 * var(--warm))), transparent), radial-gradient(75% 80% at 50% 47%, #17332d, transparent); }
+#scene::before { content: ""; position: absolute; inset: 0; background: radial-gradient(70vmin 46vmin at 50% 45%, rgb(255 178 26 / calc(.09 * var(--warm))), transparent), radial-gradient(75% 80% at 50% 45%, #17332d, transparent); }
 #storyCanvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-#storyTitle { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; padding: 0 16px; text-align: center; font-size: clamp(50px, 11vw, 168px); font-weight: 800; line-height: .98; letter-spacing: -.035em; opacity: 0; pointer-events: none; text-shadow: 0 4px 50px rgb(6 13 12 / .9); }
-html:not(:lang(en)) #storyTitle { font-size: clamp(34px, 7vw, 104px); line-height: 1.25; letter-spacing: 0; }
+#storyTitle { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; padding: 0 16px; text-align: center; font-size: clamp(44px, min(11vw, 23vh), 190px); font-weight: 800; line-height: .98; letter-spacing: -.035em; pointer-events: none; }
+/* Written from left to right as the page is scrolled. */
+#storyTitle span { padding: .06em .08em; --at: calc(var(--first, 0) * 125%); mask-image: linear-gradient(90deg, #000 calc(var(--at) - 25%), transparent var(--at)); }
+#storyTitle span + span { --at: calc(var(--second, 0) * 125%); }
+html:not(:lang(en)) #storyTitle { font-size: clamp(30px, min(7vw, 15vh), 120px); line-height: 1.25; letter-spacing: 0; }
 #cue { position: absolute; left: 0; right: 0; bottom: max(26px, env(safe-area-inset-bottom)); display: grid; justify-items: center; gap: 6px; }
 #cue .go { font-size: 20px; padding: 13px 28px; border-radius: 16px; }
 #cue i { display: inline-block; font-style: normal; color: var(--sign); animation: nudge 1.3s ease-in-out infinite alternate; }
 @keyframes nudge { to { transform: translateY(5px); } }
-.telling .talk { padding-top: var(--top, 64px); }
-.telling .talk header { position: fixed; z-index: 9; top: 0; left: 0; right: 0; }
-.telling .talk header { background: linear-gradient(var(--night) 55%, transparent); }
+/* The page comes up over the scene. */
+.telling .talk { position: relative; z-index: 9; padding-top: var(--top, 64px); }
+.telling .talk header { position: fixed; z-index: 9; top: 0; left: 0; right: 0; background: linear-gradient(var(--night) 55%, transparent); }
+.telling.past .talk header { background: var(--night); }
 /* The story has just said it in much bigger letters. */
 .telling .hero h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.telling .hero { max-width: 390px; }
+.telling .stage, .telling .chat { transform-origin: 50% 0; }
+/* The start box has the whole width at first, and makes room for the conversation. */
+@media (min-width: 901px) and (min-height: 501px) {
+  .telling #room { height: 260vh; --open: 0; }
+  .telling #page { position: sticky; top: 0; }
+  .telling #page main { container-type: inline-size; }
+  .telling #page main { --chat: calc((100% - 16px) / 2); grid-template-columns: minmax(0, 1fr) calc(var(--open) * var(--chat)); gap: calc(var(--open) * 16px); overflow: clip; }
+  .telling #page .chat { width: calc((100cqw - 16px) / 2); opacity: var(--open); }
+}
+@media (max-width: 900px) and (orientation: portrait) { .stage:not(.live) .hero { padding-top: 140px; } }
 @media (max-height: 500px) and (orientation: landscape) {
   #cue { display: flex; justify-content: space-between; align-items: center; padding: 0 20px; bottom: 14px; }
   #cue .go { font-size: 17px; padding: 9px 18px; }
-  .telling .hero { max-width: none; }
 }
 
 /* The sections below the conversation */
@@ -395,13 +407,18 @@ html:not(:lang(en)) #storyTitle { font-size: clamp(34px, 7vw, 104px); line-heigh
 .limits > :nth-child(3) { background: none; border: 1px solid var(--line); }
 .limits li { padding: 14px 0; border-top: 1px solid var(--line); }
 .limits h3 { margin-bottom: 18px !important; }
-#about .last { text-align: center; }
-.last .go { margin-top: 32px; font-size: 24px; padding: 17px 36px; border-radius: 18px; }
+.phone { display: grid; grid-template-columns: 1fr auto; gap: 40px 64px; align-items: center; }
+.phone dl { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 32px; margin: 34px 0; max-width: 720px; }
+.phone dt { font-size: 24px; font-weight: 700; }
+.phone dd { margin: 6px 0 0; font-size: 18px; color: var(--soft); }
+.phone figure { margin: 0; width: clamp(220px, 25vw, 340px); text-align: center; }
+/* White around the code, or cameras cannot find it. */
+.phone svg { display: block; width: 100%; padding: 13%; border-radius: 28px; background: #fff; }
+.phone figcaption { margin-top: 14px; font-size: 18px; color: var(--soft); }
 #about footer { display: flex; flex-wrap: wrap; gap: 8px 28px; padding: 26px 0 40px; border-top: 1px solid var(--line); color: var(--soft); font-size: 16px; }
 #about footer span { margin-right: auto; }
 #about footer a { text-decoration: underline; }
 @media (max-width: 1000px) {
-  .how { display: none; }
   .moves { grid-template-columns: 1fr 1fr; gap: 12px 0; }
   .moves li:nth-child(even) { margin-right: 0; }
 }
@@ -411,7 +428,9 @@ html:not(:lang(en)) #storyTitle { font-size: clamp(34px, 7vw, 104px); line-heigh
   .moves .word, .moves .ask { margin-block: 10px; }
   .moves video { max-height: 300px; }
   .models div { grid-template-columns: 1fr; }
+  .phone, .phone dl { grid-template-columns: minmax(0, 1fr); }
+  .phone figure { justify-self: center; }
 }
 @media (prefers-reduced-motion: reduce) { .rise { opacity: 1; transform: none; } }
-.telling.past .talk header { background: var(--night); }
 #about .urgentPart h2 { font-size: clamp(40px, 5.6vw, 84px); }
+@media (max-width: 374px) { .how { display: none; } }
