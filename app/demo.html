@@ -16,30 +16,11 @@
 <body class="demo">
 <header>
   <a class="brand" href="/">Vaani</a>
-  <nav><a href="https://github.com/nikhilasornapudi/Vaani">Code</a></nav>
 </header>
 <main>
   <h1 class="sr">Vaani demo</h1>
-  <video id="film" controls playsinline preload="metadata" poster="/media/poster.jpg" src="/media/vaani-demo-1080p.mp4"></video>
-  <div class="row">
-    <div class="quality" role="group" aria-label="Video quality">
-      <button data-src="/media/vaani-demo-1080p.mp4" aria-pressed="true">1080p</button>
-      <button data-src="/media/vaani-demo-4k.mp4" aria-pressed="false">4K</button>
-    </div>
-    <a class="try" href="/">Try Vaani</a>
-  </div>
+  <video id="film" controls playsinline preload="metadata" poster="/media/poster.jpg" src="/media/vaani-demo.mp4"></video>
+  <div class="row"><a class="try" href="/">Try Vaani</a></div>
 </main>
-<script>
-const film = document.querySelector("#film"), buttons = [...document.querySelectorAll(".quality button")];
-function use(button, play = !film.paused) {
-  const at = film.currentTime;
-  buttons.forEach((b) => b.setAttribute("aria-pressed", b === button));
-  film.src = button.dataset.src;
-  film.addEventListener("loadedmetadata", () => { film.currentTime = at; if (play) film.play(); }, { once: true });
-}
-buttons.forEach((b) => (b.onclick = () => b.getAttribute("aria-pressed") === "true" || use(b)));
-// Large, sharp screens start in 4K.
-if (screen.width * devicePixelRatio >= 3000 && !navigator.connection?.saveData) use(buttons[1], false);
-</script>
 </body>
 </html>
