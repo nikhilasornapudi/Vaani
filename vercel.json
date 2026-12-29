@@ -11,6 +11,9 @@
       "excludeFiles": "{capture/vendor/**,classifier/vendor/**,media/**,tests/**}"
     }
   },
+  "redirects": [
+    { "source": "/media/vaani-demo-(1080p|4k).mp4", "destination": "/media/vaani-demo.mp4", "permanent": true }
+  ],
   "rewrites": [
     { "source": "/", "destination": "/app/index.html" },
     { "source": "/record", "destination": "/app/record.html" },
