@@ -1,7 +1,7 @@
 // Points of light. In the opening they gather into "hello", in every language Vaani
 // speaks. In the start box they flow as a wave of sound.
 
-const GREETINGS = ["नमस्ते", "வணக்கம்", "నమస్తే", "নমস্কার", "ನಮಸ್ತೆ", "നമസ്കാരം",
+const GREETINGS = ["నమస్తే", "नमस्ते", "வணக்கம்", "নমস্কার", "ನಮಸ್ತೆ", "നമസ്കാരം",
   "Hello", "नमस्कार", "નમસ્તે", "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ", "ନମସ୍କାର"];
 const FONT = (size) => `700 ${size}px "Anek Latin","Anek Devanagari","Anek Tamil","Anek Telugu","Anek Bangla","Anek Kannada","Anek Malayalam","Anek Gujarati","Anek Gurmukhi","Anek Odia",sans-serif`;
 const [WIDE, HIGH] = [1200, 460]; // words are drawn this big, then turned into points
