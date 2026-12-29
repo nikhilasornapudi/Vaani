@@ -95,6 +95,14 @@ def test_every_ready_phrase_has_a_fixed_translation():
         assert set(sarvam.FIXED[text]) == set(sarvam.LANGUAGES) - {"en-IN"}
 
 
+def test_every_word_has_a_checked_translation(client, calls):
+    for sign in sarvam.WORDS:
+        texts = sarvam.WORD_LINES.get(sarvam.list_words([sign])) or sarvam.FIXED[sarvam.list_words([sign])]
+        assert set(texts) == set(sarvam.LANGUAGES) - {"en-IN"}, sign
+    assert client.get("/api/speak/hi-IN/signs/cat").get_json()["text"] == "बिल्ली।"
+    assert {name for name, _ in calls} == {"speech"}
+
+
 def test_typed_words_are_spoken(client, calls):
     path = "/api/type/hi-IN/en-IN"
     result = client.post(path, headers=HOME, json={"text": "  My bus  is late "})

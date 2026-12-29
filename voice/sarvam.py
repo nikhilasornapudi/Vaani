@@ -30,6 +30,9 @@ WORDS = json.loads((ROOT / "data" / "words.json").read_text(encoding="utf-8"))
 # turned "I am hungry" into "thirsty" and "Now." into "Okay.", and gave a
 # different answer on another day. "No." and "I." are here for signs.
 FIXED = json.loads((ROOT / "data" / "fixed.json").read_text(encoding="utf-8"))
+# The same for every word that can be signed. Alone, a word has no context, and
+# translation turned "Cat." into "part", "Son." into "gold" and "Light." into brightness.
+WORD_VOICES = json.loads((ROOT / "data" / "word_voices.json").read_text(encoding="utf-8"))
 DOSE_TIMES = json.loads((ROOT / "data" / "dose_times.json").read_text(encoding="utf-8"))
 PACE = 0.9  # a little slower than usual: short lines were hard to catch
 SETTINGS = ("SARVAM_API_KEY", "TTS_MODEL", "TTS_SPEAKER")
@@ -96,6 +99,9 @@ def list_words(signs):
     return text[0].upper() + text[1:] + ("" if text[-1] in "?." else ".")
 
 
+WORD_LINES = {list_words([sign]): texts for sign, texts in WORD_VOICES.items()}
+
+
 def make_sentence(signs):
     """Turn sign ids into English. One sign is spoken as it is."""
     if len(signs) > 1:
@@ -117,7 +123,7 @@ def make_sentence(signs):
 @lru_cache(maxsize=2000)
 def say(english, language):
     """Return a sentence in a language, with base64 WAV audio of it."""
-    text = translate(english, "en-IN", language)
+    text = WORD_LINES.get(english, {}).get(language) or translate(english, "en-IN", language)
     return {"english": english, "text": text, "audio": _voice(text, language)}
 
 
