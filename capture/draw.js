@@ -23,11 +23,16 @@ export class HandPainter {
     if (this.last) return; // already drawing, and only the size changed
     this.last = performance.now();
     const frame = (now) => {
+      if (this.stopped) return;
       this.draw(now, Math.min(now - this.last, 60));
       this.last = now;
       requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
+  }
+
+  stop() {
+    this.stopped = true;
   }
 
   set(hands, sides) {

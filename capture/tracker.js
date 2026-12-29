@@ -1,8 +1,12 @@
 // Follows hands and upper body in the webcam picture. Video never leaves the device.
 
 import { HandPainter } from "./draw.js";
+import { realHands } from "./hands.js";
 
 const POSE_POINTS = [0, 9, 10, 11, 12, 13, 14, 15, 16];
+const STUCK_MS = 8000; // with no answer for this long, start the hand finder again
+const LOAD_MS = 90000;
+const RESTARTS = 3;
 const PICTURE_WIDTH = 640; // plenty for tracking, and quicker than the full picture
 const round = (n) => Math.round(n * 1e4) / 1e4;
 
@@ -23,8 +27,8 @@ function wordFrame(body, hands, sides) {
 }
 
 export class Tracker {
-  constructor({ video, canvas, onFrame, onError = () => {} }) {
-    Object.assign(this, { video, onFrame, onError });
+  constructor({ video, canvas, onFrame, onError = () => {}, onLost = () => {} }) {
+    Object.assign(this, { video, onFrame, onError, onLost, restarts: 0, turn: 0 });
     this.painter = new HandPainter(canvas);
   }
 
@@ -42,6 +46,10 @@ export class Tracker {
         video: { width: { ideal: 960 }, height: { ideal: 720 }, frameRate: { ideal: 30 }, facingMode: "user" },
       });
       video.removeAttribute("src");
+      this.camera?.getTracks().forEach((track) => track.stop());
+      this.camera = camera;
+      // Unplugged, or taken by another app.
+      camera.getVideoTracks()[0].onended = () => this.onLost();
       video.srcObject = camera;
       await video.play();
     }
@@ -53,43 +61,88 @@ export class Tracker {
   async start(clip, models) {
     // Ask for the camera first, so the prompt appears straight away.
     await this.watch(clip);
-    const files = await models;
-    this.worker = new Worker("/capture/detector.js");
+    this.models = await models;
+    await this.work();
+    this.watchdog = setInterval(() => this.check(), 1000);
+  }
+
+  // Start the worker that finds the hands.
+  async work() {
+    const turn = ++this.turn;
+    const worker = this.worker = new Worker("/capture/detector.js");
+    let timer;
     await new Promise((resolve, reject) => {
-      this.worker.onerror = () => reject(new Error("Hand tracking did not load."));
-      this.worker.onmessage = ({ data }) => (data.ready ? resolve() : reject(new Error(data.error)));
-      this.worker.postMessage({ models: files });
-    });
-    this.worker.onmessage = ({ data }) => this.receive(data);
-    this.send();
+      timer = setTimeout(() => reject(new Error("Hand tracking did not load.")), LOAD_MS);
+      worker.onerror = () => reject(new Error("Hand tracking did not load."));
+      worker.onmessage = ({ data }) => (data.ready ? resolve() : reject(new Error(data.error)));
+      worker.postMessage({ models: this.models });
+    }).finally(() => clearTimeout(timer));
+    if (turn !== this.turn) return worker.terminate();
+    worker.onmessage = ({ data }) => { if (turn === this.turn) this.receive(data); };
+    worker.onerror = () => { if (turn === this.turn) this.restart(); };
+    this.asked = null;
+    this.ready = true;
+    this.send(turn);
+  }
+
+  // A frozen or crashed worker is replaced, so signing goes on by itself.
+  check() {
+    if (this.ready && this.asked && !document.hidden && performance.now() - this.asked > STUCK_MS) this.restart();
+  }
+
+  async restart() {
+    this.ready = false;
+    this.asked = null;
+    this.worker.terminate();
+    if (++this.restarts > RESTARTS) return this.onError(new Error("reload the page to start it again."));
+    try {
+      await this.work();
+    } catch (error) {
+      this.onError(error);
+    }
+  }
+
+  stop() {
+    this.turn += 1;
+    this.ready = false;
+    clearInterval(this.watchdog);
+    this.worker?.terminate();
+    this.camera?.getTracks().forEach((track) => track.stop());
+    this.painter.stop();
   }
 
   // Send one picture at a time, always the newest.
-  async send() {
+  async send(turn = this.turn) {
+    if (turn !== this.turn) return;
     const { video } = this;
     if (video.readyState < 2 || video.currentTime === this.lastTime) {
-      return requestAnimationFrame(() => this.send());
+      return requestAnimationFrame(() => this.send(turn));
     }
     this.lastTime = video.currentTime;
     const t = Math.round(performance.now());
     try {
       const picture = await createImageBitmap(video, { resizeWidth: PICTURE_WIDTH });
+      if (turn !== this.turn) return picture.close();
+      this.asked = performance.now();
       this.worker.postMessage({ picture, t }, [picture]);
     } catch {
-      requestAnimationFrame(() => this.send()); // the camera was between pictures
+      requestAnimationFrame(() => this.send(turn)); // the camera was between pictures
     }
   }
 
-  receive({ error, t, hands, sides, body }) {
-    if (error) return this.onError(new Error(error));
+  receive({ error, t, body, ...found }) {
+    this.asked = null;
+    if (error) return this.restart();
     this.send();
-    const aspect = this.video.videoWidth / this.video.videoHeight;
+    const aspect = this.video.videoWidth / this.video.videoHeight || 4 / 3;
+    const { hands, sides } = realHands(found.hands, found.sides, body, aspect);
     const points = (list) => list.map((p) => [round(p.x * aspect), round(p.y), round(p.z * aspect)]);
     this.painter.set(hands, sides);
     this.onFrame({
       t,
       hands: hands.map(points),
       pose: body ? points(POSE_POINTS.map((i) => body[i])) : null,
+      wrists: body && [15, 16].map((i) => ({ y: body[i].y, sure: body[i].visibility ?? 0 })),
     }, { frame: wordFrame(body, hands, sides), aspect });
   }
 }
