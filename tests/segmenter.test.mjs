@@ -52,3 +52,13 @@ test("raising and lowering the hands is noticed quickly", () => {
   assert.equal(changes.length, 2);
   assert.ok(changes[0] < 1200 && changes[1] < 2950);
 });
+test("a blurred hand counts as raised while the arm is seen", () => {
+  const up = (sure, y) => {
+    const hands = new HandsUp();
+    for (let t = 0; t < 500; t += 33) hands.push({ ...frame(t, null), wrists: [{ y, sure }, { y: 1.3, sure: 0.9 }] });
+    return hands.up;
+  };
+  assert.equal(up(0.95, 0.4), true);
+  assert.equal(up(0.3, 0.4), false); // only a guess
+  assert.equal(up(0.95, 0.98), false); // hanging down
+});

@@ -10,8 +10,13 @@ const KEEP_MS = 9000;
 const WINDOW_MS = 3000; // the longest stretch read at once while signing
 const FIRST_MS = 700; // the shortest sign worth reading
 const EVERY_MS = 120;
-const SURE = 0.7; // needed twice in a row while signing
-const SURE_AT_END = 0.55; // enough for the whole sign
+// These were measured on 240 INCLUDE clips that the model was not trained on.
+const SURE = 0.8; // needed twice in a row while signing
+const SURE_AT_END = 0.4; // enough for the whole sign
+const LIKELY_AT_END = 0.2; // also enough, if it is this many times likelier than any other word:
+const AHEAD = 3;
+const LEAD_MS = 500; // how much from before the hands were up belongs to the sign
+const REAL_TRY_MS = 1300; // anything shorter may be a fidget
 const SURE_TO_CHANGE = 0.85; // the whole sign may correct an earlier answer
 const STILL_MS = 800;
 const STILL = 0.12; // shoulder widths the wrists may drift while resting
@@ -23,9 +28,13 @@ const SURE_OF_REST = 0.5;
 export function loadWords(models) {
   const worker = new Worker(new URL("./reader.js", import.meta.url), { type: "module" });
   const waiting = [];
+  const giveUp = (message) => { while (waiting.length) waiting.shift().reject(new Error(message)); };
   worker.postMessage({ models });
   return new Promise((ready, failed) => {
-    worker.onerror = () => failed(new Error("The sign model did not load."));
+    worker.onerror = () => {
+      failed(new Error("The sign model did not load."));
+      giveUp("the sign model stopped.");
+    };
     worker.onmessage = ({ data }) => {
       if (data.ready) {
         ready((frames, aspect) => new Promise((resolve, reject) => {
@@ -96,13 +105,13 @@ export class WordReader {
     if (up && moving) {
       this.active = t;
       if (this.skipping) return;
-      if (this.start === null) Object.assign(this, { start: t - 300, from: t - 300, asked: 0, guess: null, said: [], before: this.held });
+      if (this.start === null) Object.assign(this, { start: t - LEAD_MS, from: t - LEAD_MS, asked: 0, guess: null, said: [], before: this.held });
     } else if (t - this.active > REST_MS) {
       this.skipping = false;
       if (this.start !== null) await this.finish(t, aspect);
       return;
     }
-    if (this.start === null || this.busy || t - this.asked < EVERY_MS || t - this.from < FIRST_MS + 300) return;
+    if (this.start === null || this.busy || t - this.asked < EVERY_MS || t - this.from < FIRST_MS + LEAD_MS) return;
 
     this.asked = t;
     this.busy = true;
@@ -133,10 +142,12 @@ export class WordReader {
     const whole = said.length > 1 ? null : await this.read(start, t, aspect, true);
     const answer = whole?.word === REST ? null : whole;
     if (turn !== this.turn && this.start === null) return;
-    const needed = said.length ? SURE_TO_CHANGE : SURE_AT_END;
+    const tried = active - start > REAL_TRY_MS;
+    const ahead = tried && answer?.top && answer.score >= AHEAD * (answer.top[1]?.score ?? 0);
+    const needed = said.length ? SURE_TO_CHANGE : ahead ? LIKELY_AT_END : SURE_AT_END;
     if (answer?.score >= needed && answer.word !== (said[0] ?? before)) {
       this.onWord(answer.word, said.length > 0);
-    } else if (whole && !(whole.word === REST && whole.score >= SURE_OF_REST) && !said.length && !before && active - start > 1100) {
+    } else if (whole && !(whole.word === REST && whole.score >= SURE_OF_REST) && !said.length && !before && tried) {
       // Only for a real try: a fidget is not a sign that was missed.
       this.onMiss((whole.top ?? []).filter((w) => w.word !== REST));
     }

@@ -31,7 +31,7 @@ test("a steady answer counts once", async () => {
   assert.deepEqual(await run(says("hello")), ["hello"]);
 });
 test("unsure answers and rest do not count", async () => {
-  assert.deepEqual(await run(says("hello", 0.4)), ["missed"]);
+  assert.deepEqual(await run(says("hello", 0.3)), ["missed"]);
   assert.deepEqual(await run(says("still")), []);
   assert.deepEqual(await run(says("hello"), { signing: () => false, up: () => true }), []);
 });
@@ -41,6 +41,13 @@ test("an unclear sign passes on what it looked like, without rest", async () => 
   const reader = new WordReader(async () => ({ ...top[0], top }), { onWord: assert.fail, onMiss: (list) => { seen = list; } });
   for (let t = 1; t < 5000; t += 50) await reader.push(t, input(t, t > 500 && t < 3500), t > 500 && t < 3500);
   assert.deepEqual(seen.map((w) => w.word), ["tea", "deer"]);
+});
+test("a low score is enough only when no other word comes close", async () => {
+  const top = (next) => () => ({ word: "tea", score: 0.3, top: [{ word: "tea", score: 0.3 }, { word: "deer", score: next }] });
+  assert.deepEqual(await run(top(0.05)), ["tea"]);
+  assert.deepEqual(await run(top(0.2)), ["missed"]);
+  const fidget = { signing: (t) => t > 500 && t < 1200 };
+  assert.deepEqual(await run(top(0.05), fidget), []);
 });
 test("a new sign never sees the one before it", async () => {
   const signing = (t) => (t > 500 && t < 2500) || (t > 3500 && t < 5500);
@@ -53,7 +60,7 @@ test("a new sign never sees the one before it", async () => {
   assert.ok(longest * 50 < 2900, `read ${longest * 50} ms at once`);
 });
 test("the whole sign can correct an early answer", async () => {
-  assert.deepEqual(await run((t) => (t < 2500 ? { word: "cook", score: 0.75 } : { word: "thank_you", score: 0.5 + (t > 3600) * 0.45 })), ["cook", "=thank_you"]);
+  assert.deepEqual(await run((t) => (t < 2500 ? { word: "cook", score: 0.85 } : { word: "thank_you", score: 0.5 + (t > 3600) * 0.45 })), ["cook", "=thank_you"]);
 });
 test("a held sign counts once, and again after the hands were down", async () => {
   const signing = (t) => (t > 500 && t < 2500) || (t > 4500 && t < 6500);

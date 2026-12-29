@@ -21,13 +21,24 @@ export function handsRaised(frame, level = RAISED) {
   return frame.hands.some((hand) => hand[0][1] < shoulderY + level * width);
 }
 
+// A hand that moves fast is a blur, and the hand finder loses it for much of a sign.
+// The body's wrists are still seen then, so they count as well.
+const SURE_OF_WRIST = 0.65;
+function armsRaised(frame, level) {
+  const [left, right] = frame.pose?.slice(3, 5) ?? [];
+  if (!left || !frame.wrists) return false;
+  const line = (left[1] + right[1]) / 2 + level * Math.hypot(left[0] - right[0], left[1] - right[1]);
+  return frame.wrists.some(({ y, sure }) => sure > SURE_OF_WRIST && y < Math.min(1, line));
+}
+
 // The same, but steady: it changes only when the hands have clearly moved up or
 // down for a moment, so a hand near the line or lost for a frame changes nothing.
 export class HandsUp {
   up = false;
 
   push(frame) {
-    if (handsRaised(frame, this.up ? LOWERED : RAISED) === this.up) this.since = null;
+    const level = this.up ? LOWERED : RAISED;
+    if ((handsRaised(frame, level) || armsRaised(frame, level)) === this.up) this.since = null;
     else if (frame.t - (this.since ??= frame.t) >= (this.up ? LOWER_MS : RAISE_MS)) {
       this.up = !this.up;
       this.since = null;

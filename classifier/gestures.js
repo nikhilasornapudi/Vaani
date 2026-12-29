@@ -2,7 +2,7 @@
 // gestures, not ISL signs. An open palm is left out on purpose: many ISL signs
 // use one, such as "thank you" and "hello".
 
-const HOLD_MS = 450;
+const HOLD_MS = 900; // many signs show a thumb for a shorter time
 const GAP_MS = 200; // tracking may lose the hand this long
 const DRIFT = 0.25; // shoulder widths the wrist may move
 
