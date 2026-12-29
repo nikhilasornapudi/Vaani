@@ -1,85 +1,122 @@
+<div align="center">
+
+<img src="media/readme/hero.jpg" alt="Vaani on a laptop, saying a signed &quot;How are you?&quot; aloud in Hindi" width="100%">
+
 # Vaani
 
-Vaani is a two-way conversation between Indian Sign Language (ISL) and spoken
-Indian languages. Sign to a webcam and Vaani says it aloud. The other person
-talks back, and Vaani shows their words as text in the language you read.
+**Sign it. They hear it.**
 
-It knows over 300 ISL words from the start, so nobody has to train it.
+A two-way conversation between Indian Sign Language and 11 spoken languages.<br>
+It runs in the browser. No login, no app to install, nothing to train first.
 
-Built for the Sarvam Year-End Hackathon.
+**[Open Vaani](https://vaani-sign.vercel.app)** · **[Watch the demo](https://vaani-sign.vercel.app/demo)**
 
-[Watch the demo in 4K](https://vaani-sign.vercel.app/demo).
+Built for the Sarvam Year-End Hackathon
+
+</div>
+
+## Why Vaani
+
+You say hello at a clinic, a shop or the dinner table, and nobody understands,
+because you said it with your hands. WHO estimates that about 63 million people
+in India [live with significant hearing loss](https://www.who.int/india/campaigns/world-hearing-day).
+Not all of them sign, but for those who do, an interpreter can't always be there.
+A phone can. Vaani does not replace an interpreter. It is for the everyday
+moments when there isn't one.
+
+## What it does
+
+You sign to the camera and Vaani says it aloud. The other person talks back, and
+you read their words in your language.
+
+<p><img src="media/readme/moves.jpg" alt="Four steps: you sign, you check the sentence, they hear it, you read their reply" width="100%"></p>
+
+| Feature | What you get |
+| --- | --- |
+| **Sign** | It knows over 300 Indian Sign Language words from the start. |
+| **Check** | You see the sentence first, and can cancel it before it is spoken. |
+| **Talk back** | They tap the microphone and speak. You get text, and answers to tap. |
+| **Show a paper** | Take a photo of a notice, bill or prescription and read what it means. |
+| **Emergency** | One tap says "Please call an ambulance." and fills the screen with it. |
+| **No camera?** | Type, tap a phrase, or press **Watch a sample**. |
+
+**Languages:** Hindi, Telugu, Tamil, Kannada, Malayalam, Marathi, Bengali,
+Gujarati, Punjabi, Odia and English.
 
 ## The heart of it: Sarvam
 
-*Vaani* (वाणी) means voice, and that voice is Sarvam.
+*Vaani* (वाणी) means voice, and that voice is Sarvam. Reading a sign only gives
+you a word on a screen. Someone still has to say it, in the language of the
+person standing there, and then listen to the answer. Six Sarvam models do that.
 
-Reading a sign gives you a word on a screen. That is not a conversation yet.
-Someone still has to say it, in the language of the person standing there, and
-then listen to the answer. Sarvam does all of that.
-
-| Sarvam model | Its part in Vaani | What happens |
+| Sarvam model | Its part | What it does here |
 | --- | --- | --- |
-| **Sarvam 105B** | The words | Turns several signs into one natural sentence, and is told never to add anything that was not signed. "I, tea, hot" becomes "My tea is hot." |
-| **Mayura** | The bridge | Carries each sentence between the signer's language and the listener's, in both directions. |
-| **Sarvam's latest TTS model** | The voice | Says it aloud in 11 languages. When someone signs *thank you*, the person beside them hears "धन्यवाद". |
-| **Saaras** | The ears | Listens to the spoken reply and writes it down, so the signer can read it. |
-| **Sarvam Prism** | The judgement | When two signs look alike, it weighs them against the conversation. After "Would you like something to drink?" it leans to *tea*; after "Which animal did you see?" it leans to *deer*. It also picks answers the signer can tap. |
-| **Document AI** | The eyes for paper | Reads a photo of a notice, bill or prescription, so Sarvam 105B can explain it in plain words. |
+| **Sarvam 105B** | The words | Turns several signs into one sentence. "I, tea, hot" becomes "My tea is hot." |
+| **Mayura** | The bridge | Translates between your language and theirs, both ways. |
+| **Sarvam's latest TTS model** | The voice | Says it aloud in 11 languages. |
+| **Saaras** | The ears | Writes down the spoken reply, so you can read it. |
+| **Sarvam Prism** | The judgement | When two signs look alike, weighs them against the conversation. It also picks the answers you can tap. |
+| **Document AI** | The eyes for paper | Reads the photo, so Sarvam 105B can explain it simply. |
 
+```mermaid
+flowchart TB
+  subgraph you [You sign]
+    A[Camera] --> W[Sign model<br>in your browser]
+    W -->|clear| S[Sarvam 105B<br>one sentence]
+    W -->|unclear| P[Sarvam Prism<br>picks, or asks you]
+    P --> S
+    S --> C[You check it]
+    C --> M[Mayura<br>translates]
+    M --> V[Sarvam's latest<br>TTS model] --> L((They<br>hear it))
+  end
+  subgraph they [They talk back]
+    X[Microphone] --> R[Saaras<br>writes it down]
+    R --> N[Mayura<br>translates] --> T((You<br>read it))
+    T --> Q[Sarvam Prism<br>answers to tap]
+  end
+  subgraph paper [They hand you a paper]
+    D[Photo] --> O[Document AI<br>reads it]
+    O --> E[Sarvam 105B<br>explains it] --> F[Mayura<br>translates] --> G((You<br>read it))
+  end
 ```
-Signer    signs → Sarvam 105B → Mayura → Sarvam's latest TTS model → heard aloud
-          (unclear sign → Sarvam Prism → the likelier word, or "Did you mean?")
-Listener  speaks → Saaras → Mayura → read as text → Sarvam Prism → answers to tap
-Paper     photo → Document AI → Sarvam 105B → Mayura → read as text
-```
 
-These models are made for Indian languages, and so are the conversations Vaani
-is for: at a clinic, in a shop, across the dinner table. Take Sarvam away and
-Vaani can still see hands. It just has nothing to say.
+Take Sarvam away and Vaani can still see hands. It just has nothing to say.
 
-## How it works
+## Show a paper
 
-1. Your browser finds hand and upper-body points in the webcam picture. Video
-   never leaves your device.
-2. A sign model running in the browser reads each ISL word while you are
-   still signing it. A held thumbs up or thumbs down also counts
-   as yes or no. Those are everyday gestures, not ISL signs.
-3. Each word appears on screen. Tap a wrong one to remove it. Lower your hands
-   and Vaani shows you the sentence for a moment, so you can cancel it before
-   it is spoken.
-4. If you signed several words, Sarvam 105B turns them into one sentence.
-5. Mayura translates the sentence, and Sarvam's latest TTS model speaks it.
-6. For the reply, Saaras writes down what was said, and Mayura translates it
-   into your language. Sarvam Prism then offers up to four ready answers.
-   Tap one and Vaani says it.
-7. If a sign is unclear, Prism weighs what it looked like against the
-   conversation. If it still is not sure, Vaani asks "Did you mean one of
-   these?"
-8. **Show a paper** takes a photo of a notice, bill or prescription and explains
-   it. Medicines are never explained or translated by a model: they are shown as
-   written, and plain code turns "1-0-1" into "Morning 1 · Night 1". In our tests,
-   translation lost a dose in some languages, so we took that job away from it.
+<p><img src="media/readme/paper.jpg" alt="A made-up prescription, and Vaani's explanation of it" width="100%"></p>
 
-Without a camera, you can type a sentence, or tap a phrase or a word, and Vaani
-says it. The ready phrases use fixed translations, because in our tests a model
-once turned "I am hungry" into "I am thirsty". No webcam, or
-no signing yet? Press **Watch a sample**: a recorded clip goes through the same
-sign reader and the same Sarvam voice as a live camera.
+Medicines are never explained or translated by a model. They are shown as
+written, and plain code turns "1-0-1" into "Morning 1 · Night 1". In our tests,
+translation lost a dose in some languages, so we took that job away from it.
 
-**Emergency** is one tap away on every screen of the conversation. Tap a line
-such as "Please call an ambulance." and Vaani says it and fills the screen with
-it, in the listener's language. After the first visit, these lines and the ready
-phrases also work without internet. A line whose voice was not saved is shown
-as text, or read by the device's own voice if it has one.
+## Emergency
 
-The main page and its buttons follow the language you read. The Demo and Teach a
-sign pages are in English.
+<p><img src="media/readme/emergency.jpg" alt="The Emergency screen on a phone, and the big card that asks for an ambulance in Hindi" width="100%"></p>
 
-Speech languages: Hindi, Telugu, Tamil, Kannada, Malayalam, Marathi, Bengali,
-Gujarati, Punjabi, Odia and English.
+After the first visit, these lines and the ready phrases also work without
+internet. If a line's voice was not saved, it is shown as text, or read by the
+device's own voice if it has one. The translations are fixed, because in our
+tests a model once turned "I am hungry" into "I am thirsty".
 
-## Install
+## How well it reads signs
+
+On 240 test clips:
+
+| Read right | Asked "Did you mean?" | Read wrong | Missed |
+| --- | --- | --- | --- |
+| **186** | 39 | 12 | 3 |
+
+The people in those clips were also in the model's training, in other clips, so
+expect less with new people. Details are in [results.md](results.md).
+
+## Your privacy
+
+- Camera video never leaves your device. The sign model runs in the browser.
+- The words you sign or type, their recorded reply and any photo you choose to show are
+  sent to Sarvam to do the work above.
+
+## Run it yourself
 
 You need Python 3.10 or newer, Git, a webcam and a Sarvam API key.
 
@@ -115,7 +152,7 @@ You need Python 3.10 or newer, Git, a webcam and a Sarvam API key.
    python -m app.server
    ```
 
-## Put it online with Vercel
+### Put it online with Vercel
 
 1. On Vercel, choose **Add New > Project** and import this repo. Leave the build
    settings alone; `vercel.json` has them.
@@ -127,7 +164,7 @@ and signs, whose results are cached, and sentences they type, which are not.
 Sentences, typed text, replies and photos are limited per visitor, but only roughly, so watch your Sarvam usage while the site is public.
 To turn replies off, set `REPLIES` to `off` and redeploy.
 
-## Teach it a sign
+### Teach it a sign
 
 If Vaani misses your version of a sign, teach it one of the 15 phrases in
 [phrases.md](phrases.md). Signs you teach win over the built-in model.
@@ -149,7 +186,7 @@ first. Keep a record of scores in [results.md](results.md).
 | `classifier/` | The ISL word model, everyday gestures and taught signs |
 | `voice/` | Sarvam sentences, translation, speech, transcription, choices and papers |
 | `app/` | Pages and server |
-| `media/` | Demo video and sample clips |
+| `media/` | Demo video, pictures and sample clips |
 | `api/` | Entry point for Vercel |
 | `tests/` | Automated tests |
 
@@ -165,11 +202,14 @@ first. Keep a record of scores in [results.md](results.md).
   MIT license.
 - **The "You sign it" clip:** from the [INCLUDE dataset](https://zenodo.org/records/4010759)
   by AI4Bharat, CC BY 4.0, cropped and made smaller.
-- **Demo video and sample clips:** the signing comes from the MIT-licensed Indian Sign Language
-  Video Dataset, by way of Ishara. In the demo
-  video, two of those clips are joined and played to the live site as its
-  camera. The spoken reply is a recorded Sarvam voice, the prescription is made
-  up, and the sound was added afterwards from the same Sarvam voices.
+- **Demo video and the pictures above:** the signing is from the
+  [INCLUDE dataset](https://zenodo.org/records/4010759) by AI4Bharat, CC BY 4.0,
+  cropped, trimmed and played to the live site as its camera. The app screens are
+  real. The waiting between steps is cut. The spoken reply is a recorded Sarvam
+  voice, the prescription is made up, and the music and voices were added
+  afterwards, the voices from Vaani itself.
+- **Sample clips on the site:** from the MIT-licensed Indian Sign Language Video
+  Dataset, by way of Ishara.
 
 The licenses are next to the files, in `capture/vendor/` and
 `classifier/vendor/`.
@@ -186,19 +226,15 @@ node --test tests/*.test.mjs
 
 - It reads one word at a time, not full ISL grammar, and it makes mistakes,
   especially with people it has not seen before. Check the words on screen.
-  On 240 test clips it read 186 right, 12 wrong, asked about 39 and missed 3
-  (see `results.md`). Those signers were also in the model's training, in other
-  clips, so expect less with new people.
 - It does not use facial expressions, which carry meaning in ISL.
 - Sentences made from several signs are a best guess at what was meant.
 - Explanations of papers can be wrong, and a medicine that Vaani does not
   recognise as one could be missed. Check medicines, dates and amounts with a
   person.
-- Your video stays on your device, but a photo you choose to show is sent to
-  Sarvam to be read.
 - The fixed translations and the page's own words still need to be checked by
   native speakers of each language.
 - It has not been tested in a real emergency. The emergency screen can help
   someone ask for help, but it does not call anyone by itself, and 112 answers
   with a voice call. Do not rely on Vaani alone.
+- The Demo and Teach a sign pages are in English only.
 - Reading new signs, typing, spoken replies and papers need internet.
