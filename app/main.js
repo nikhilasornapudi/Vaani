@@ -9,6 +9,8 @@ import { deviceVoice, hush, listen, play, unlock } from "./audio.js";
 import { download } from "./download.js";
 import { photograph } from "./photo.js";
 import { openingAnimation } from "./particles.js";
+import { showAbout } from "./about.js";
+import { tellStory } from "./story.js";
 import { config, phraseIn, phraseInEnglish, t, useLanguage, wordsIn } from "./text.js";
 
 const $ = (id) => document.getElementById(id);
@@ -541,7 +543,8 @@ let tracker = null;
 let restedAt = null; // when the hands came to rest
 let taughtModel = null;
 let vocabulary = {};
-const stopIdle = openingAnimation($("idle"));
+let stopIdle = () => {};
+const endStory = tellStory(() => { stopIdle = openingAnimation($("idle")); });
 requestAnimationFrame(drawWave);
 
 async function begin(clip) {
@@ -567,7 +570,9 @@ async function begin(clip) {
       onMiss: workOut,
     });
     $("stage").classList.add("live");
+    endStory();
     document.body.classList.add("live");
+    $("page").classList.add("live");
     scrollTo(0, 0);
     $("hero").inert = true;
     setTimeout(stopIdle, 900); // after it has faded out
@@ -600,6 +605,13 @@ function showGuide() {
 }
 
 $("start").onclick = () => begin();
+const startAtOnce = () => {
+  endStory();
+  scrollTo(0, 0);
+  begin();
+};
+$("startNow").onclick = startAtOnce;
+$("scrollOn").onclick = () => $("page").scrollIntoView({ behavior: "smooth" });
 $("sample").onclick = () => begin("/media/sample.mp4");
 $("video").onended = () => {
   settle();
@@ -749,6 +761,17 @@ $("language").onchange = $("emergencyLanguage").onchange = ({ target }) => {
   saveVoices();
 };
 showLanguage();
+showAbout({
+  vocabulary,
+  start: startAtOnce,
+  speak: async (code) => {
+    unlock();
+    const { audio, text } = await api(`/api/speak/${code}/signs/thank_you`, { patience: VOICE_MS }).catch(() => ({}));
+    if (speaking || listening) return;
+    if (audio) await play(audio, setLevel, () => {}).catch(() => {});
+    else if (text) deviceVoice(text, code);
+  },
+});
 $("wordButtons").replaceChildren(...Object.entries(vocabulary).filter(([id]) => model.classes.includes(id)).map(([id, text]) => {
   const button = document.createElement("button");
   button.textContent = text;

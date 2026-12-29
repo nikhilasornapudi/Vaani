@@ -16,10 +16,22 @@
 <link rel="manifest" href="/app/manifest.webmanifest">
 <link rel="stylesheet" href="/app/style.css">
 </head>
-<body class="talk">
+<body>
+<section id="story" aria-hidden="true" hidden>
+  <div id="scene">
+    <canvas id="storyCanvas"></canvas>
+    <p id="storyTitle"><span data-t="hero1">Sign it.</span> <span data-t="hero2">They hear it.</span></p>
+    <div id="cue">
+      <button class="go" id="startNow" data-t="start" tabindex="-1">Start signing</button>
+      <button class="plain" id="scrollOn" tabindex="-1"><i>↓</i> <span data-t="scroll">Scroll down</span></button>
+    </div>
+  </div>
+</section>
+<div class="talk" id="page">
 <header>
   <a class="brand" href="/"><span lang="hi">वाणी</span><i> Vaani</i></a>
   <nav>
+    <a class="how" href="#about">How it works</a>
     <button class="plain" id="wordlist">Signs<span class="wide"> it knows</span></button>
     <a href="/record">Teach<span class="wide"> a sign</span></a>
     <a href="/demo">Demo</a>
@@ -103,6 +115,82 @@
     </div>
   </section>
 </main>
+</div>
+<section id="about" lang="en" aria-label="About Vaani">
+  <section>
+    <div class="top rise">
+      <h2>One sign.<br>Four moves.</h2>
+      <div>
+        <p>The same sign, in the language they speak. Pick one.</p>
+        <div class="pick" id="sameSign" role="group" aria-label="Language">
+          <button value="hi-IN">Hindi</button><button value="ta-IN">Tamil</button><button value="te-IN">Telugu</button><button value="bn-IN">Bengali</button><button value="en-IN">English</button>
+        </div>
+      </div>
+    </div>
+    <ol class="moves">
+      <li class="rise"><h3><i>1</i> You sign it</h3><video src="/media/thank-you.mp4" muted loop playsinline preload="none" aria-label="A person signing thank you"></video><p>No training and no login. The video stays on your device.</p></li>
+      <li class="rise"><h3><i>2</i> It reads it</h3><strong class="word">thank&nbsp;you</strong><p>The word appears as you sign. If a sign is unclear, Vaani asks what you meant.</p></li>
+      <li class="rise"><h3><i>3</i> You check it</h3><div class="ask"><b>Thank you.</b><span>Cancel</span><span class="yes">Say it</span></div><p>You see the sentence before anyone hears it, so you can stop a wrong one.</p></li>
+      <li class="rise loud"><h3><i>4</i> They hear it</h3><strong class="word" id="sameWords" aria-live="polite">धन्यवाद।</strong><button id="sameHear">Hear it</button><p>Spoken aloud in any of 11 languages.</p></li>
+    </ol>
+  </section>
+  <section>
+    <h2 class="rise">Then they<br>talk back.</h2>
+    <div class="pair">
+      <article class="rise mint">
+        <div class="talkback"><small>They say</small><b lang="hi">आप कहाँ जा रहे हैं?</b><small>You read</small><b>Where are you going?</b></div>
+        <h3>Their voice becomes your text.</h3>
+        <p>They tap once and speak. You read it in your own language, with ready answers to tap.</p>
+      </article>
+      <article class="rise">
+        <div class="sheet"><small>Example, made up</small><b>TAB. PARACETAMOL 650 mg</b><span>Morning 1 · Midday 1 · Night 1</span></div>
+        <h3>Show it a paper.</h3>
+        <p>A prescription, a bill or a notice, explained in plain words. Always check medicines with a doctor or pharmacist.</p>
+      </article>
+    </div>
+  </section>
+  <section class="urgentPart rise">
+    <h2>No time to sign?<br>One tap.</h2>
+    <div>
+      <p>Emergency speaks for you and shows the words in letters big enough to read across a room. Once saved, the phrases work without internet.</p>
+      <button class="alarm" id="aboutSos">See Emergency</button>
+    </div>
+  </section>
+  <section>
+    <div class="top rise">
+      <h2>Six Sarvam models.<br>One conversation.</h2>
+      <p>Your signs are read on your own device. Everything that turns them into speech, and speech into text, is Sarvam.</p>
+    </div>
+    <dl class="models">
+      <div class="rise"><dt>Sarvam Prism</dt><dd>Weighs an unclear sign against the conversation</dd></div>
+      <div class="rise"><dt>Sarvam 105B</dt><dd>Joins several signs into one sentence</dd></div>
+      <div class="rise"><dt>Mayura</dt><dd>Translates between the two of you</dd></div>
+      <div class="rise"><dt>Sarvam's latest TTS model</dt><dd>Says it aloud</dd></div>
+      <div class="rise"><dt>Saaras</dt><dd>Writes down their spoken reply</dd></div>
+      <div class="rise"><dt>Document AI</dt><dd>Reads the paper in your photo</dd></div>
+    </dl>
+  </section>
+  <section>
+    <div class="top rise">
+      <h2>What it can't<br>do yet.</h2>
+      <p class="score"><b>186 of 240</b> test signs read right. 12 were wrong, 39 got a question and 3 were missed. The model had seen those signers in other clips, so expect less with new people.</p>
+    </div>
+    <div class="limits">
+      <div class="rise"><h3>It does</h3><ul><li>Read over 300 signs, one at a time</li><li>Speak and listen in 11 languages</li><li>Learn a sign you teach it</li></ul></div>
+      <div class="rise"><h3>It asks first</h3><ul><li>When a sign is unclear</li><li>Before it says your sentence</li><li>When a photo is hard to read</li></ul></div>
+      <div class="rise"><h3>Not yet</h3><ul><li>Full ISL grammar</li><li>Facial expressions</li><li>Testing with Deaf signers and in real emergencies</li></ul></div>
+    </div>
+  </section>
+  <section class="last rise">
+    <h2>Your hands.<br>Their language.</h2>
+    <button class="go" id="startLast">Start signing</button>
+  </section>
+  <footer>
+    <span>Vaani, made for the Sarvam Year-End Hackathon</span>
+    <a href="https://github.com/nikhilasornapudi/Vaani">Source code and credits</a>
+    <a href="/demo">Demo</a>
+  </footer>
+</section>
 <dialog id="words" aria-labelledby="wordsTitle">
   <form method="dialog"><h2 id="wordsTitle">Signs it knows</h2><button class="plain">Close</button></form>
   <input id="search" type="search" placeholder="Search signs" aria-label="Search signs">

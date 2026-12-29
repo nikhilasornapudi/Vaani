@@ -10,7 +10,7 @@ const PATIENCE_MS = 4000; // on a slow connection, use the saved page after this
 const SMALL_PARTS = ["/classifier/vendor/ishara/isl_meta.json", "/classifier/vendor/ishara/isl.js"];
 const FILES = [
   "/", "/app/style.css", "/app/icon.svg", "/app/main.js", "/app/api.js", "/app/audio.js", "/app/photo.js",
-  "/app/particles.js", "/app/text.js", "/app/download.js", "/app/manifest.webmanifest",
+  "/app/particles.js", "/app/story.js", "/app/about.js", "/app/text.js", "/app/download.js", "/app/manifest.webmanifest",
   "/capture/features.js", "/capture/segmenter.js", "/capture/tracker.js", "/capture/draw.js", "/capture/hands.js", "/capture/detector.js",
   "/classifier/classifier.js", "/classifier/gestures.js", "/classifier/words.js", "/classifier/reader.js",
   "/data/store.js", "/data/phrases.json", "/data/words.json", "/data/fixed.json", "/data/word_voices.json", "/data/ui.json", "/api/config",
