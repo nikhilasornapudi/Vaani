@@ -163,6 +163,8 @@ first. Keep a record of scores in [results.md](results.md).
 - **Running the model in the browser:**
   [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) from Microsoft,
   MIT license.
+- **The "You sign it" clip:** from the [INCLUDE dataset](https://zenodo.org/records/4010759)
+  by AI4Bharat, CC BY 4.0, cropped and made smaller.
 - **Demo video and sample clips:** the signing comes from the MIT-licensed Indian Sign Language
   Video Dataset, by way of Ishara. In the demo
   video, two of those clips are joined and played to the live site as its
