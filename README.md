@@ -132,7 +132,7 @@ To turn replies off, set `REPLIES` to `off` and redeploy.
 If Vaani misses your version of a sign, teach it one of the 15 phrases in
 [phrases.md](phrases.md). Signs you teach win over the built-in model.
 
-1. Open **Teach a sign** and record at least 5 samples of two or more phrases.
+1. Open [the teaching page](https://vaani-sign.vercel.app/record) and record at least 5 samples of two or more phrases.
    About 20 of each, plus "Other movement", works better.
 2. Press **Train Vaani**, then go back and sign.
 
