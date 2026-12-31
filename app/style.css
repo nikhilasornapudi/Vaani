@@ -413,8 +413,6 @@ html:not(:lang(en)) #storyTitle { font-size: clamp(30px, min(7vw, 15vh), 120px);
 #about footer { display: flex; flex-wrap: wrap; gap: 8px 28px; padding: 26px 0 40px; border-top: 1px solid var(--line); color: var(--soft); font-size: 16px; }
 #about footer span { margin-right: auto; }
 #about footer a { text-decoration: underline; }
-.credit { color: var(--soft); font-size: 14px; line-height: 1.5; margin: 14px 0 0; }
-.credit a { color: inherit; text-decoration: underline; }
 @media (max-width: 1000px) {
   .moves { grid-template-columns: 1fr 1fr; gap: 12px 0; }
   .moves li:nth-child(even) { margin-right: 0; }
