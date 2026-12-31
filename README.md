@@ -193,26 +193,34 @@ first. Keep a record of scores in [results.md](results.md).
 ## Built on
 
 - **ISL word model:** [Ishara](https://github.com/pajiala99/ishara) by Hardik
-  Pajiala, Khushi Dangi and Geetika Parakh, MIT license. We did not train it. It
-  was trained partly on AI4Bharat's INCLUDE dataset.
+  Pajiala, Khushi Dangi and Geetika Parakh, MIT license. We did not train it. Its
+  authors trained it on two datasets: AI4Bharat's
+  [INCLUDE](https://zenodo.org/records/4010759) and the
+  [Indian Sign Language Video Dataset](https://www.kaggle.com/datasets/prasadshet/indian-sign-language-video-dataset)
+  on Kaggle by Prasad Shet.
 - **Hand and body tracking:** [MediaPipe](https://github.com/google-ai-edge/mediapipe)
   from Google, Apache 2.0 license.
 - **Running the model in the browser:**
   [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) from Microsoft,
   MIT license.
 - **The "You sign it" clip:** from the [INCLUDE dataset](https://zenodo.org/records/4010759)
-  by AI4Bharat, CC BY 4.0, cropped and made smaller.
+  by Sridhar et al. / AI4Bharat,
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), cropped and trimmed.
 - **Demo video and the pictures above:** the signing is from the
-  [INCLUDE dataset](https://zenodo.org/records/4010759) by AI4Bharat, CC BY 4.0,
-  cropped, trimmed and played to the live site as its camera. The app screens are
+  [INCLUDE dataset](https://zenodo.org/records/4010759) by Sridhar et al. /
+  AI4Bharat, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), cropped, trimmed and played to the live site as its camera. The app screens are
   real. The waiting between steps is cut. The spoken reply is a recorded Sarvam
-  voice, the prescription is made up, and the music and voices were added
+  voice, and the prescription is made up. The music and voices were added
   afterwards, the voices from Vaani itself.
-- **Sample clips on the site:** from the MIT-licensed Indian Sign Language Video
-  Dataset, by way of Ishara.
+- **Demo music:** made for Vaani from synthesized sounds, with no recordings,
+  samples or third-party music.
+- **Sample clips on the site:** from the
+  [Indian Sign Language Video Dataset](https://www.kaggle.com/datasets/prasadshet/indian-sign-language-video-dataset)
+  by Prasad Shet, MIT license, by way of Ishara.
 
-The licenses are next to the files, in `capture/vendor/` and
-`classifier/vendor/`.
+Vaani's own code is under the [MIT License](LICENSE). Everything listed here keeps
+its own license: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The license
+texts are next to the files, in `capture/vendor/` and `classifier/vendor/`.
 
 ## Tests
 
